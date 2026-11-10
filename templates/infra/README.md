@@ -20,6 +20,7 @@ the Claude Fleet Codex docs (`secrets.md`)).
 | `scripts/provision-agent` | Tier-3: brings one agent fully up from git + its restored secret (incl. roster registration + its memory-mirror timer). The single bring-up / recovery path. |
 | `scripts/kb-sync`, `scripts/agentic-monitor`, `scripts/agentic-divergence-check`, `scripts/memory-mirror` | The scripts the timers run. |
 | `fleet-agents` | The fleet roster — single source of truth for which agents the host scripts cover; maintained by `provision-agent`. |
+| `tests/*.test.sh` | Fixture tests for `memory-mirror` (reachability and count across topic folders and `archive/`) and `claude-topic-session-hook` (the `/clear` case). Each failing case is shown to fire. Run with `bash tests/<name>.test.sh`; exit 0 = all pass. |
 
 ## Bring-up order (on a fresh box)
 

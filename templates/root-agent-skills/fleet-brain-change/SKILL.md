@@ -117,6 +117,14 @@ For each target agent `<AGENT>` with brain repo `<BRAIN>`:
 
 ## Gotchas (learned the hard way)
 
+- **A memory correction goes into the runtime store, not the repo.** `memory/auto/` is mirrored with
+  `rsync --delete` from `~/.claude/projects/-home-<agent>/memory/`, so an edit made in the brain repo
+  is erased that night. Edit the agent's runtime memory, as that user.
+- **A push 403: run `gh api repos/<org>/<repo> --jq .archived` before suspecting the token.** An
+  archived repo and a dead token look identical from `git push`.
+- **Leaving an agent's repo committed but unpushed is a scheduled alarm**, even when it is the right
+  call: the nightly mirror and the sync trip on it later. Say so to the owner in the same breath.
+
 - **The heredoc-then-`&&` form is a trap.** `bash -c` executes each *complete* command as it parses,
   so `git commit -F - <<EOF … EOF` runs, and only the following line beginning with `&&` fails to
   parse. You get `syntax error near unexpected token '&&'`, which reads like nothing happened — while

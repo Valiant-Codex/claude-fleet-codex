@@ -65,7 +65,9 @@ MONITOR_HTTP_CHECKS="traefik=http://localhost:80 dokploy=http://localhost:3000"
 ## Operating it
 
 - **Test detection, no ping:** `sudo agentic-monitor --dry-run`.
-- **Test the alert chain:** `curl --data-raw "test" "$HC_URL/fail"` then `curl "$HC_URL"` (clears).
+- **Test the alert chain** without putting `HC_URL` (a capability URL) on a command line:
+  `sudo bash -c 'u=$(sed -n "s/^HC_URL=//p" /etc/agentic-monitor.env) && curl -fsS --data-raw test "$u/fail" >/dev/null && curl -fsS "$u" >/dev/null && echo sent'`.
+  `--dry-run` prints `<HC_URL>`, never the URL (0.13.0; before that it printed it in full).
 - **When it fires:** read the Telegram body — on a `/fail` it names what broke
   (`containers:…`, `disk:92%`, `topics-down[<agent>]:…`, `user-units[<agent>]:…`, `kb-sync:stale(50m)`, `failed-units:…`). A
   **missed heartbeat** (no body) means the box/Docker/network/monitor is down — inspect the host

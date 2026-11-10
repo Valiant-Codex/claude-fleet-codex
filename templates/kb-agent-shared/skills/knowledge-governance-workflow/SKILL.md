@@ -1,6 +1,6 @@
 ---
 name: knowledge-governance-workflow
-description: OKF frontmatter and hygiene rules for any agent's own KB — required/recommended frontmatter fields, a pre-commit validation checklist, and post-write verification for external repo writes. Use whenever adding, editing, or archiving a Markdown document in an agent brain repo.
+description: OKF frontmatter and hygiene rules for any agent's own KB — required/recommended frontmatter fields, a pre-commit validation checklist, and post-write verification for external repo writes. Use whenever adding, editing, or archiving a Markdown document in an agent brain repo or in any other repo (product repos and new repos get frontmatter too); when the daily check reports missing frontmatter, a bad `type` or a broken reference; before deleting a file other documents cite; when asking whether a decision is still current or superseded; and when committing and pushing a KB change.
 type: skill
 title: Knowledge Governance Workflow — OKF Hygiene
 tags:
@@ -10,7 +10,7 @@ tags:
 - lean
 - fleet
 status: active
-timestamp: 2026-08-11T00:00:00Z
+timestamp: 2026-11-10T00:00:00Z
 ---
 # Knowledge Governance Workflow — OKF Hygiene
 
@@ -103,6 +103,12 @@ that was never intended to reach it. Excluding them, conformance is near-total.
 - Rewrite or archive stale content quickly rather than letting it sit contradicted.
 - Keep only durable knowledge that improves future execution.
 - Avoid unnecessary metadata churn (don't bump `timestamp` for non-meaningful edits).
+- **After changing a fact, sweep for it.** Grep the whole repo for the old wording *and its synonyms*
+  (the first hits suggest them), fix or delete every hit in the same commit, then read the edited file
+  whole once for a sentence that now contradicts another.
+- **Never put a deleted path in backticks.** The drift checker's broken-reference pass reads Markdown
+  links *and* any backticked token with a slash and a file extension, so a tombstone that names the
+  deleted file's path in backticks re-creates the finding it explains. Write it in plain prose.
 
 ## Validation
 
@@ -121,20 +127,26 @@ Before committing a KB change, verify that:
 - `timestamp` is ISO 8601;
 - local links resolve;
 - no secrets or raw sensitive data are included;
-- the diff reduces drift rather than adding noise (fewer/clearer documents, not more).
+- the diff reduces drift rather than adding noise (fewer/clearer documents, not more);
+- you stage by path, never `git add -A` (another session's work may be in the tree), and run
+  `git status --ignored` before a commit to a public repo.
 
 ## Post-Write Verification
 
 For writes that land in a remote repo, don't report completion until the remote source of truth
 has been verified after the write. Acceptable verification: checking the pushed commit on the
 remote branch, reading the changed file through GitHub, or the GitHub Contents API or equivalent.
-Include the verified commit or artifact path in the final report when practical. This specializes
+Include the verified commit or artifact path in the final report when practical. A file tree is not a
+commit: `find` says what exists on disk, only `git show --name-only <hash>` says what the commit carried.
+**In a checkout other sessions share** (a brain repo, a product repo), run `git status -sb` before
+editing and compare the pushed hash with yours: the branch can move under you, and
+`git push origin main` then answers "Everything up-to-date" while your commit sits elsewhere. This specializes
 `approval-policy.md`'s general commit-and-push rule for the KB-document case — that policy is the
 canonical statement of "commit and push are one atomic unit," not repeated here.
 
 ## Related
 
-- `shared/policies/approval-policy.md` — §Preferred Git Workflow: the general commit-and-push rule
+- Read `shared/policies/approval-policy.md` §Preferred Git Workflow: the general commit-and-push rule
   (applies to any repo change, not just KB documents) that this section specializes.
 - `shared/policies/memory-policy.md` — the Promotion Workflow (deciding *whether* and *where*
   something becomes durable knowledge); this skill only governs the document's shape once that

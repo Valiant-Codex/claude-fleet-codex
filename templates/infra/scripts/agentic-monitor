@@ -203,7 +203,7 @@ detail=$(IFS='; '; echo "${problems[*]:-}")
 prev=""; [ -r "$STATE" ] && prev=$(cat "$STATE" 2>/dev/null)
 
 ping() { # $1 = url suffix (""|/fail), $2 = body
-  [ "$DRY" = 1 ] && { echo "[dry-run] would ping ${HC_URL}${1}  body='${2}'"; return; }
+  [ "$DRY" = 1 ] && { echo "[dry-run] would ping <HC_URL>${1}  body='${2}'"; return; }
   curl -fsS -m 15 --retry 3 --data-raw "$2" "${HC_URL}${1}" -o /dev/null || true
 }
 

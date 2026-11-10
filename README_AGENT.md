@@ -179,8 +179,9 @@ Secrets never go in Git. Set them up out-of-band (see [`docs/secrets.md`](docs/s
 ```bash
 sudo agentic-monitor --dry-run          # see what it checks, no ping
 # then, after setting HC_URL:
-curl --data-raw "test" "$HC_URL/fail"   # should alert you on Telegram
-curl "$HC_URL"                          # clears it
+# test the chain without putting the URL (a secret) on a command line or in a transcript:
+sudo bash -c 'u=$(sed -n "s/^HC_URL=//p" /etc/agentic-monitor.env) && curl -fsS --data-raw test "$u/fail" >/dev/null && curl -fsS "$u" >/dev/null && echo sent'
+# "sent" = the alert fired (check Telegram) and was cleared
 ```
 
 > ⛔ **CONFIRM** with the owner before creating, storing, or rotating any secret, and before pointing

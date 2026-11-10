@@ -85,6 +85,12 @@ unreferenced, and those are dormant data, not garbage. Deleting a volume is a hu
   wants restarting and let the deferred reboot activate it. **Never `autoremove` the running kernel.**
 - State: `apt list --upgradable` (plus `pro status` and `sudo canonical-livepatch status` if Ubuntu Pro
   is enabled).
+- **What unattended-upgrades never touches**: anything from a third-party apt repo (its allowed origins
+  are the distribution's by default), and per-user installers. Claude Code installs per user, so each
+  agent updates its own copy, one at a time; a running topic keeps the build it started with until it
+  is restarted (`readlink /proc/<pid>/exe` says which).
+- **After any reboot**, run `claude-topic urls` as each agent and open them; a topic that answers
+  "session can't be found" needs `claude-topic fork <key>` (history kept), not a restart.
 
 ## Dokploy update (human-confirm gate — it's the platform)
 

@@ -8,7 +8,7 @@ tags:
 - research
 - safety
 status: active
-timestamp: 2026-08-27T00:00:00Z
+timestamp: 2026-11-10T00:00:00Z
 ---
 # Research Sub-agent Brief
 
@@ -44,6 +44,23 @@ Ask for: peer-reviewed venues, standards bodies, institutional and government re
 vendor documentation. Ask it to **reject SEO and content-marketing pages by name** — drift toward that
 material over authoritative sources is the documented failure mode of research fan-outs, found by human
 testers rather than by the system itself.
+
+**For "can product X do Y", vendor docs come last.** They say what is supported, not what exists.
+Ask for three sources in this order: the source code (a platform gate, or its absence), the README
+under the component's own directory, then the issue tracker with `state=all` — a closed-as-completed
+issue is proof it shipped, an open feature request is proof it is not supported.
+
+**A large page fetched with WebFetch can come back truncated**, and the summary then reports the
+content as absent. For long legal texts or specs, ask for the raw page (`curl`) before accepting
+"not present".
+
+## When the reports come back
+
+**A fabrication fills exactly the gap in the brief.** In one fan-out here, the invented figure was the
+one that most directly answered the question asked: that is where scrutiny is weakest, because it is the
+answer you were hoping for. A fabrication that happens to be right is indistinguishable from research
+until you check, so partial accuracy is no evidence of trustworthiness. Open the source of every number
+you will use, starting with the one that answers the question.
 
 ## Scaling the fan-out
 

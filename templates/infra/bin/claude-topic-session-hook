@@ -29,7 +29,7 @@
 #     hook exists to prevent, caused by the hook.
 #
 # So the key is DERIVED, from the same durable identity the wrapper uses: the Remote Control
-# bridge. Read bridgeSessionId out of the transcript the runtime just handed us, then find which
+# bridge. Read bridgeSessionId out of the process's session file or the transcript, then find which
 # row of topics.state holds a sessionId sitting on that same bridge. A session with no bridge is
 # not a topic and is ignored; zero matches and two matches are both refusals, never a guess.
 #
@@ -51,6 +51,10 @@ debug() { logger -t claude-topic-hook -p user.debug   -- "$*" 2>/dev/null || tru
 
 STATE="$HOME/.config/agent/topics.state"
 PROJ_DIR="$HOME/.claude/projects"
+SESS_DIR="$HOME/.claude/sessions"
+# Seconds to wait for a bridge. Overridable only so the fixture test need not sleep a minute per
+# refusal case; it can shorten the wait, never change which topic is matched.
+WAIT="${CT_HOOK_WAIT_SECS:-60}"; case "$WAIT" in ""|*[!0-9]*) WAIT=60 ;; esac
 LOCKDIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 
 # NOTE: TOPIC_KEY is deliberately NOT consulted. See the header. If a future change reintroduces
@@ -111,7 +115,7 @@ fi
 # Read the WHOLE file, not the head: the line is normally line 3-4 but has been observed at lines
 # 330, 1012 and 1330 in sessions that attached to Remote Control after starting.
 #
-# Bounded at ~6s, then give up: a topic that cannot be identified must not hold a session's startup
+# Bounded at WAIT seconds (60), then give up: a topic that cannot be identified must not hold a session's startup
 # hostage. Giving up is safe here — cmd_run derives the same answer from the same bridge at the
 # next restart, so a missed SessionStart costs one stale window, not a lost conversation.
 read_bridge() {
@@ -130,11 +134,39 @@ except Exception: pass
 print(br)
 ' 2>/dev/null
 }
+# Our bridge, from the running process's session file — checked FIRST, because after a /clear the
+# transcript is the wrong place to look. A cleared session writes no bridge line until its first
+# message, which can be hours away: in the reference deployment both /clears of one topic waited out
+# the budget and gave up, so the stored pointer stayed on the pre-clear conversation and the topic
+# showed drift until someone ran `remember`. The process's own file, ~/.claude/sessions/<pid>.json,
+# names the new sessionId and the bridge it is attached to as soon as the runtime re-keys.
+#
+# Matched on sessionId == ours, never on "the file of my parent process". A nested `claude -p` run
+# from inside a topic is a child of the topic's process; walking up the tree would hand it the
+# topic's bridge and write a throwaway conversation over the topic's pointer — the exact failure
+# the header describes for TOPIC_KEY. A session file that names our sessionId is our process by
+# definition, and a nested run's own file carries no bridge.
+read_proc_bridge() {
+  SD="$SESS_DIR" SID="$sid" python3 -c '
+import json,os,glob
+sid=os.environ["SID"]; br=""
+for f in glob.glob(os.path.join(os.environ["SD"],"*.json")):
+    try: d=json.load(open(f,encoding="utf-8"))
+    except Exception: continue
+    if isinstance(d,dict) and d.get("sessionId")==sid and d.get("bridgeSessionId"):
+        b=d["bridgeSessionId"]
+        br="cse_"+b[len("session_"):] if b.startswith("session_") else b   # transcripts say cse_
+        break
+print(br)
+' 2>/dev/null
+}
 # Two phases, each with its own countdown: wait for the file to exist, then wait for the bridge
 # line to appear inside it. One combined countdown lets a slow file creation eat the whole budget
 # and then report "no bridge" about a file it barely opened — which is exactly the wrong diagnosis.
 mybr=""; i=0; seen_file=0
 while :; do
+  mybr="$(read_proc_bridge)"
+  [ -n "$mybr" ] && break
   if [ -z "${tpath:-}" ] || [ ! -f "${tpath:-}" ]; then
     tpath="$(ls -1 "$PROJ_DIR"/*/"$sid".jsonl 2>/dev/null | head -1)"
   fi
@@ -143,15 +175,15 @@ while :; do
     mybr="$(read_bridge "$tpath")"
     [ -n "$mybr" ] && break
   fi
-  i=$((i + 1)); [ "$i" -ge 60 ] && break
+  i=$((i + 1)); [ "$i" -ge "$WAIT" ] && break
   sleep 1
 done
 if [ -z "$mybr" ]; then
   if [ -z "${tpath:-}" ] || [ ! -f "${tpath:-}" ]; then
-    debug "$sid ($src) wrote no transcript within 60s — cannot derive the topic. State NOT updated."
+    debug "$sid ($src) wrote no transcript within ${WAIT}s — cannot derive the topic. State NOT updated."
   else
     # The ordinary case: an ordinary `claude` run by this agent. Not a topic. Debug, not warning.
-    debug "$sid ($src) announces no Remote Control bridge within 60s — not a topic session. State NOT updated."
+    debug "$sid ($src) announces no Remote Control bridge within ${WAIT}s — not a topic session. State NOT updated."
   fi
   exit 0
 fi

@@ -1,6 +1,6 @@
 ---
 name: advisor-review
-description: Get an independent, adversarial second opinion on your own work before acting on it — a scoped sub-agent instructed to challenge your conclusions, plus the rule that you re-verify its load-bearing claims yourself. Use before high-stakes or hard-to-reverse changes, security-relevant work, and cost-benefit judgements where you are the author and therefore biased.
+description: Get an independent, adversarial second opinion on your own work before acting on it — a scoped sub-agent instructed to challenge your conclusions, plus the rule that you re-verify its load-bearing claims yourself. Use before high-stakes or hard-to-reverse changes, security-relevant work, and cost-benefit judgements where you are the author and therefore biased; when the owner asks for an external opinion or fresh eyes; for a second round on a plan that will be executed; to run the review on a different or exact model; and before telling the owner you are certain.
 type: skill
 title: Advisor Review — independent adversarial second opinion
 tags:
@@ -10,7 +10,7 @@ tags:
 - quality
 - fleet
 status: active
-timestamp: 2026-07-25T00:00:00Z
+timestamp: 2026-11-10T00:00:00Z
 ---
 # Advisor Review
 
@@ -115,6 +115,10 @@ commit message. That record is the point.
   most valuable finding. In the reference deployment an advisor pass judged a just-built nightly
   mechanism *net-negative* and it was removed — that review paid for itself many times over.
 - Do not let an advisor pass substitute for testing. It reads; it does not run.
+- **The 5-hour session limit kills advisors too, and a dead agent returns nothing.** That limit is
+  separate from the weekly one; weekly margin does not mean a multi-model round will finish. A failed
+  sub-agent's transcript holds only tool calls, so its tokens are spent for no report. Before several
+  rounds or models at once, check the usage window and run them in small waves.
 
 ## Related
 

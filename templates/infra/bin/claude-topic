@@ -595,6 +595,14 @@ cmd_status_porcelain() {
     drift=unanchored                      # enabled with no pointer at all: a restart starts blank
   elif [ -n "$live" ] && [ "$live" != "$stored" ]; then
     drift=yes
+  elif [ -n "$live" ] && [ -z "$(bridge_of_sid "$live")" ]; then
+    # A fresh /clear, before its first message: the running process is on this session (stored ==
+    # live), but its transcript gets no bridge line until something is said, so `newest` below is
+    # still the pre-clear conversation. That is the conversation the owner just cleared, not an orphan,
+    # and a restart now resumes the stored one (cmd_run adopts only from a bridge it can read on
+    # disk, and this transcript has none). Reporting it as ALREADY SPLIT was a false alarm whose
+    # suggested fix — restart to adopt — would have undone the /clear.
+    drift=no
   elif [ -n "$newest" ] && [ "$newest" != "$stored" ]; then
     drift=yes                             # the completed-split case the old check could not see
   elif [ -n "$live" ] || [ -n "$newest" ]; then
@@ -640,9 +648,14 @@ cmd_status() {
   local _nb; _nb="$(sid_newest_on_bridge "$(bridge_id_live "$k")")"
   [ -n "$_nb" ] || _nb="$(sid_newest_on_bridge "$(bridge_of_sid "$stored")")"
   echo "on bridge:  ${_nb:-<cannot derive from disk>}"
-  [ -z "$_nb" ] || [ "$_nb" = "$stored" ] || \
-    err "warning: the newest conversation on this topic's bridge is $_nb, not the stored $stored —
+  # Same fresh-/clear exception as the porcelain verdict: no bridge line yet in the live transcript.
+  if [ -n "$live" ] && [ "$live" = "$stored" ] && [ -z "$(bridge_of_sid "$live")" ]; then
+    echo "            (fresh /clear: this conversation joins the bridge at its first message; nothing to adopt)"
+  else
+    [ -z "$_nb" ] || [ "$_nb" = "$stored" ] || \
+      err "warning: the newest conversation on this topic's bridge is $_nb, not the stored $stored —
   a restart will adopt $_nb. If that is not what you want, '$PROG status $k --porcelain' and read 'drift'."
+  fi
   reg_has "$k" || err "warning: '$k' has a service but no entry in $REG — it cannot be restarted until registered"
   local b bu; b="$(bridge_id_live "$k")"
   bu="<none — not on Remote Control>"; [ -z "$b" ] || bu="https://claude.ai/code/$b"

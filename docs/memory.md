@@ -34,12 +34,18 @@ before the real cliff, and its remedy — shorten the index — was the one acti
 Worse, a budget is read as a target: that fleet over-trimmed its curated memory file twice, both
 times by a session dutifully making a number go down. Report the total as a trend; assert the cliff.
 
-**Growth is a human pass, not a threshold.** The [`agent-audit`](skills.md) memory pass retires dead
-episodic index lines — a handoff that landed, a WIP whose work shipped — by deleting the *index line*
-while the memory file stays, and reduces curated bullets to verdict + pointer wherever the reasoning
-already sits in a named decision record. A threshold cannot tell a dead handoff from a standing rule;
-a person reading the diff can. And it must never be the session that happened to notice the number
-doing the trimming — that session is the one with a reason to hurry.
+**Growth is managed by two rules, not a threshold.** Most of the index's growth is episodic — a
+handoff, a work in progress, a review round. So an episodic memory is written with the condition that
+closes it, and **the session that closes the work retires it in the same step**: the file moves into
+the store's `archive/` and its index line goes. Moving is required, because the nightly mirror fails on
+any memory listed in no index. Second, **the index lists topics, not memories**: rules, closed
+questions and action-triggered traps keep their own line, while memories specific to one product or
+context live in a topic folder (`memory/<topic>/index.md`, one level only) that has one pointer line.
+The [`agent-audit`](skills.md) memory pass sorts what the runtime wrote at the top level into those
+folders and reduces curated bullets to verdict + pointer wherever the reasoning already sits in a named
+decision record. A threshold cannot tell a dead handoff from a standing rule; a person reading the diff
+can. And it must never be the session that happened to notice the number shorten *other* lines to make
+room — that session is the one with a reason to hurry.
 
 ## The nightly mirror (optional, deterministic)
 

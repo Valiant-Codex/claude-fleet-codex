@@ -556,8 +556,11 @@ check_brain(){ # <user> <repo>
     got="$(readlink -f "$hc")"
     [ "$got" = "$(readlink -f "$r/CLAUDE.md" 2>/dev/null)" ] \
       || drift "$n: ~/CLAUDE.md resolves to '$got', not $r/CLAUDE.md (the single supported bootstrap)"
+    # A path may name a sibling repo (`<sibling-repo>/decisions/x.md`), so resolve it against the
+    # workspace too — the same two bases check 7 uses. Resolving against the brain only reported a
+    # present file as missing, and a session "fixed" it by repointing a correct path (2026-10-16).
     while IFS= read -r f; do
-      [ -e "$r/$f" ] || drift "$n: ~/CLAUDE.md bootstrap names a missing file: $f"
+      [ -e "$r/$f" ] || [ -e "$(dirname "$r")/$f" ] || drift "$n: ~/CLAUDE.md bootstrap names a missing file: $f"
     done < <(perl -0777 -pe 's/<!--.*?-->//gs' "$hc" 2>/dev/null | grep -oE '[A-Za-z0-9_/.-]+\.md' | grep -v '^CLAUDE.md$' | sed "s#.*kb-agent-[A-Za-z0-9-]*/##" | sort -u)
   fi
 

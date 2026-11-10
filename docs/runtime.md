@@ -124,8 +124,14 @@ So the honest statement of the limitation:
 - `claude-topic urls` and `status` print what the session **announced**, not what the server still
   serves. There is no local probe that can tell the difference. **Opening the URL is the only proof.**
 - `restart` is the wrong reflex here: it resumes the same conversation and therefore re-announces the
-  same dead bridge. Only **`rotate`** abandons the conversation and mints a new bridge id. The
-  abandoned sessionId is appended to `topics.rotated` first, so the history stays addressable.
+  same dead bridge. **`fork`** is the first fix: same conversation and history, new sessionId and new
+  bridge id. **`rotate`** abandons the conversation and starts blank, for when the history is not worth
+  keeping. Both append the old sessionId to `topics.rotated` first, so it stays addressable.
+- The same holds for a second failure class, seen in the reference deployment on 2026-10-30/31 with
+  nothing wrong on the host: every topic's transcript logged `Remote Control disconnected — Remote
+  Control server rejected the request (HTTP 403)`, a restart re-hit the 403 within seconds, and `fork`
+  fixed all of them. The `topic-management` skill carries the other topic traps (drift after a
+  `/clear`, a restart dropping a pending question).
 
 **At boot, topics plain-resume — nothing rotates (0.10.0).** Until 0.10.0 a `rotate-on-boot` unit
 ran `rotate-all` at every boot, so every topic came back blank by design, on the premise that a

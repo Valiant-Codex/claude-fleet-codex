@@ -108,6 +108,13 @@ as a plugin.>
 - If a credential passes through your session, treat it as exposed once persisted and say so.
 - Prefer the smallest, most reversible action that accomplishes the task.
 
+## Your durable memory
+
+**Episodic memories retire when their work closes.** Write a handoff or WIP memory with its closing
+condition; the session that closes the work moves the file to the store's `archive/` and drops its index
+line in the same step. Never shorten other index lines to make room
+(`shared/policies/memory-policy.md`, "Episodic memories close themselves").
+
 ## What to read, and when
 
 None of this is loaded for you — read it when the work calls for it, not by default:

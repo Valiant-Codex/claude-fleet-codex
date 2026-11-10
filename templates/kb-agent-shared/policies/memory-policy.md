@@ -84,11 +84,37 @@ Use `status: superseded` when a document remains useful historical context but s
 
 Use `status: archived` when a document should not be loaded operationally except for historical investigation.
 
-The agent must not load `archive/` during normal operation.
+The agent must not load `archive/` during normal operation. That includes the runtime store's own
+`archive/` (`~/.claude/projects/-home-<agent>/memory/archive/`), where retired episodic memories go:
+read there, by `grep`, only when investigating history.
 
 ## Runtime Memory Rule
 
-ChatGPT/Claude Code/other runtime memories may help continuity, but they do not override the canonical repositories. When runtime memory conflicts with a canonical repository, prefer the canonical repository and create a correction if needed.
+ChatGPT/Claude Code/other runtime memories may help continuity, but they do not override the canonical repositories. When runtime memory and a canonical repository disagree, neither tier wins by default: check the live system (the config, the control plane, the directory as it is now), and fix whichever one it shows is wrong, at its source (`agent-audit`, pass 4).
+
+## Episodic memories close themselves (2026-11-08)
+
+The runtime's `MEMORY.md` index is read only up to its limit (200 lines or about 25 KB); what lies past
+it is not loaded. Most of its growth is episodic: a handoff, a work in progress, a review round. So:
+
+- **Write it with its end.** A handoff or WIP memory states, in its body, the condition that closes it
+  ("closed when X is live", "closed when <OWNER> decides Y").
+- **The session that closes the work retires it, in the same step.** Move the file into the store's
+  `archive/` and delete its index line. Moving is required: the nightly `memory-mirror` fails on any
+  top-level memory with no index line. First copy into a standing memory anything still true that
+  lives only there (a trap, an id, a decision).
+- **Never shorten other lines to make room.** When the runtime asks for a shorter index, retire closed
+  episodes; cutting the hooks of standing memories is curation, and belongs to `agent-audit`.
+
+## The index lists topics, not memories (2026-11-08)
+
+`MEMORY.md` keeps every memory that applies across products or contexts (behavioural rules, closed
+questions, essential facts), traps triggered by an action (no one goes looking before running a
+command), and one pointer per topic folder. Only memories specific to one product or context go into a
+topic folder: `memory/<topic>/` with an `index.md` listing its memories in the same format; one level
+only. Work in progress that a live session is using stays where it is until that session is done. `memory-mirror` fails on any memory listed in no index;
+`archive/` is exempt. The runtime writes new memories at the top level; sorting them is `agent-audit`
+work. The reference deployment adopted both rules on 2026-11-08, when its index had reached the runtime limit.
 
 ## Two-Tier Durable Memory
 
@@ -101,14 +127,17 @@ In practice durable memory has two tiers, and the distinction matters for portab
   memory it is copied from.
 - **`distilled-memory.md` — hand-curated, and deliberately narrow.** It holds **standing decisions and
   closed questions**: the things a fresh session would otherwise cheerfully re-litigate. It is *not* a
-  summary of `auto/`. If a fact appears in both, delete it from here.
+  summary of `auto/`. A fact that appears in both may go from here only after the duplicate is proven —
+  both hits cited, the runtime store checked as well as `auto/` — and never where this tier holds the
+  reasoning or a later correction (`agent-audit`, pass 4). The literal "delete it from here" that stood
+  here caused two over-trims in the reference deployment (2026-08-07, 2026-08-18).
 
 The two answer different questions. `auto/` is *what the runtime happened to record* — complete, unranked,
 and refreshed for free. `distilled-memory.md` is *what was settled* — ranked, and only as fresh as its last
 curation. **Mirroring is automatic; distilling is not**, which is the asymmetry that bites: left alone, the
 curated tier silently falls months behind the one nobody has to maintain. So keep the curated tier small
-enough that reviewing it is cheap, and refresh it in `agent-audit` with <OWNER> in the loop. When a runtime
-cache conflicts with git, git wins.
+enough that reviewing it is cheap, and refresh it in `agent-audit` with <OWNER> in the loop. When the two
+disagree, the live system decides which is wrong — not the tier you happen to be reading.
 
 **On `episodic/`** (dropped 2026-08-07): a third tier of dated incident notes was specified from
 2026-06-27, instantiated by exactly one agent, and abandoned after four weeks — no automation ever wrote

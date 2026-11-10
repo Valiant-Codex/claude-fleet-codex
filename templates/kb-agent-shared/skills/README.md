@@ -19,7 +19,7 @@ published here — none is speculative. Each lives here once (canonical) and is 
 | Skill | Purpose |
 |---|---|
 | `skillify/` | Author, update, or retire an agent skill in the v2 format (folder + SKILL.md, progressive disclosure, lifecycle). The executable companion to `policies/skills-policy.md`. |
-| `agent-audit/` | Interactive, human-in-the-loop tune-up of one agent's brain with <OWNER> (skills, its `CLAUDE.md` contract, memory). The periodic pass where accumulated experience becomes durable change; enforces that no scheduled job alters skills or identity. |
+| `agent-audit/` | Interactive, human-in-the-loop tune-up of one agent's brain with <OWNER> (skills, its `CLAUDE.md` contract, memory). The periodic pass where accumulated experience becomes durable change; enforces that no scheduled job alters skills or identity. Its memory pass is in `references/memory-review.md`. |
 | `advisor-review/` | Get an independent, adversarial second opinion before acting: how to scope a sub-agent so it challenges rather than agrees, the constraints it must always be given, and the rule that you re-verify its load-bearing claims yourself. |
 | `decision-loop/` | Sparring procedure for strategic or tactical calls — strawman, attack, converge, record — with dependency-ordered blocks and early falsification of load-bearing assumptions. |
 | `knowledge-governance-workflow/` | OKF frontmatter and hygiene rules for any brain: required fields, a pre-commit checklist, and post-write verification. |

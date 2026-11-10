@@ -10,7 +10,7 @@ tags:
 - lifecycle
 - fleet
 status: active
-timestamp: 2026-09-26T00:00:00Z
+timestamp: 2026-11-10T00:00:00Z
 ---
 # Skillify
 
@@ -55,7 +55,13 @@ timestamp: <ISO-8601>
   `references/` and long/deterministic steps into `scripts/`. Point to this skill's own `references/*` instead of
   duplicating them.
 - **`description` is the most important field** — make it trigger-rich: state both *what* it does and
-  *when* to reach for it.
+  *when* to reach for it. Lean slightly pushy: models under-trigger skills far more often than they
+  over-trigger them (Anthropic's `skill-creator` says the same), so name the tasks, words and symptoms
+  that should fire it, including the ones where nobody says the skill's name. An extra firing costs one
+  read; a missed one costs the whole procedure.
+- **Say what to do with every file you point to.** Write "run `scripts/x`" or "read
+  `references/y`", never just the path. An unlabelled script gets read as documentation, and then
+  its logic is improvised again — which is the guess the script existed to remove.
 
 ## Naming taxonomy
 

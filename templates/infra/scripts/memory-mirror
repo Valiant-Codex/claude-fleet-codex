@@ -27,7 +27,42 @@
 # Invoked per-agent by memory-mirror@<user>.timer (~05:00, staggered). Canonical source: <ORG>/infra.
 set -uo pipefail
 
-usage(){ echo "usage: memory-mirror <agent-user>" >&2; exit 2; }
+usage(){ echo "usage: memory-mirror <agent-user> | --check-dir <memory-dir> | --count-dir <memory-dir>" >&2; exit 2; }
+
+# --- The two result assertions, as functions so tests/memory-mirror-reach.test.sh can prove them. ---
+# Store layout since 2026-11-08 (memory-policy.md, "The index lists topics, not memories"):
+#   MEMORY.md                 the index the runtime loads (200 lines / 25 KB)
+#   <file>.md                 a memory with its own line in MEMORY.md
+#   <folder>/index.md         a topic folder: one pointer line "(<folder>/index.md)" in MEMORY.md
+#   <folder>/<file>.md        a memory listed as "(<file>.md)" in that folder's index.md
+#   archive/                  retired on purpose, reachable by grep only: exempt
+# One level of folders only. Vocabulary-free: file names and "(<name>)" in an index, nothing else.
+unreachable(){ # $1 = memory dir; prints one unreachable path per line
+  local m="$1" f b d
+  [ -f "$m/MEMORY.md" ] || { echo "MEMORY.md"; return; }
+  for f in "$m"/*.md; do
+    [ -e "$f" ] || continue; b="${f##*/}"; [ "$b" = MEMORY.md ] && continue
+    grep -qF "($b)" "$m/MEMORY.md" || echo "$b"
+  done
+  for d in "$m"/*/; do
+    [ -d "$d" ] || continue; d="${d%/}"; b="${d##*/}"; [ "$b" = archive ] && continue
+    if [ ! -f "$d/index.md" ]; then echo "$b/ (no index.md)"; continue; fi
+    grep -qF "($b/index.md)" "$m/MEMORY.md" || echo "$b/index.md"
+    for f in "$d"/*.md; do
+      [ -e "$f" ] || continue; [ "${f##*/}" = index.md ] && continue
+      grep -qF "(${f##*/})" "$d/index.md" || echo "$b/${f##*/}"
+    done
+    for f in "$d"/*/; do [ -d "$f" ] && echo "$b/${f#"$d"/} (nested folder: one level only)"; done
+  done
+}
+# Memories counted wherever they sit — top level, a folder, archive/ — indexes excluded. Moving a
+# memory therefore keeps the count; only a real deletion lowers it. Reads paths on stdin.
+count_mem(){ grep -E '\.md$' | grep -cvE '(^|/)(MEMORY|index)\.md$' || true; }
+case "${1:-}" in
+  --check-dir) [ -d "${2:-}" ] || usage; out="$(unreachable "$2")"; [ -n "$out" ] && echo "$out"; [ -z "$out" ]; exit $? ;;
+  --count-dir) [ -d "${2:-}" ] || usage; (cd "$2" && find . -name '*.md' | sed 's#^\./##') | count_mem; exit 0 ;;
+esac
+
 U="${1:-}"; [ -n "$U" ] || usage
 TODAY="$(date +%F)"
 RC=0
@@ -117,22 +152,19 @@ if [ -d "$AUTOMEM" ]; then
     # push, THEN assert.
     #
     # Vocabulary-free: it counts files and looks for "(<filename>)" in the index. Nothing to maintain.
-    idx="$AUTOMEM/MEMORY.md"
-    if [ -f "$idx" ]; then
-      orphans=""
-      for f in "$AUTOMEM"/*.md; do
-        [ -e "$f" ] || continue
-        b="$(basename "$f")"; [ "$b" = "MEMORY.md" ] && continue
-        grep -qF "($b)" "$idx" || orphans="$orphans $b"
-      done
-      [ -n "$orphans" ] && fail "memory NOT reachable: $(echo $orphans | wc -w) file(s) have no line in MEMORY.md, so recall cannot find them —$orphans"
-    else
+    unr="$(unreachable "$AUTOMEM")"
+    if [ "$unr" = "MEMORY.md" ]; then
       fail "no MEMORY.md in $AUTOMEM — every memory is unreachable to recall until an index exists"
+    elif [ -n "$unr" ]; then
+      fail "memory NOT reachable: $(echo "$unr" | wc -l) path(s) have no line in MEMORY.md or in their folder's index.md, so recall cannot find them — $(echo $unr)"
     fi
 
     # Did the count go DOWN? A drop is legitimate (a memory can be deleted deliberately) but it must
     # never pass unremarked: this is the one place that sees the before and the after.
-    now_n="$(ls -1 "$AUTOMEM"/*.md 2>/dev/null | grep -cv '/MEMORY\.md$' || true)"
+    # Both sides count through count_mem (archive/ and topic folders included, indexes excluded), so a
+    # retirement or a move into a folder is not a drop (2026-11-08: the top-level-only count would have
+    # failed the unit on every night after a retirement).
+    now_n="$( (cd "$AUTOMEM" && find . -name '*.md' | sed 's#^\./##') | count_mem)"
     # Both sides must count the SAME SET. now_n excludes MEMORY.md; prev_n did not, so prev_n was
     # systematically now_n+1 and the guard fired on every night the count merely held steady. Also
     # `grep -c` prints 0 AND exits 1 on no matches, so `|| echo unknown` produced the two-line string
@@ -143,7 +175,7 @@ if [ -d "$AUTOMEM" ]; then
     # indistinguishable from "the previous commit held no memories", which silently disables the drop
     # guard and made the ''|unknown case arm below dead code. Ask whether git could answer first.
     if run "cd '$BRAIN' && git show HEAD~1:memory/auto >/dev/null 2>&1"; then
-      prev_n="$(run "cd '$BRAIN' && git show HEAD~1:memory/auto 2>/dev/null | grep '\.md$' | grep -cv '^MEMORY\.md$' || true")"
+      prev_n="$(run "cd '$BRAIN' && git ls-tree -r --name-only HEAD~1 -- memory/auto 2>/dev/null" | sed 's#^memory/auto/##' | count_mem)"
     else
       prev_n="unknown"
     fi

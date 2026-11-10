@@ -1,6 +1,6 @@
 ---
 name: agent-audit
-description: Run an interactive, human-in-the-loop tune-up of one agent's brain with <OWNER> — reviewing and refining its skills, its CLAUDE.md contract, and memory together. Use when the owner asks to audit/review/refine an agent, or periodically to sweep accumulated suggestions.
+description: Run an interactive, human-in-the-loop tune-up of one agent's brain with <OWNER> — reviewing and refining its skills, its CLAUDE.md contract, and memory together. Use when the owner asks to audit/review/refine an agent, or periodically to sweep accumulated suggestions; when the auto-memory index nears its 200-line / 25 KB limit or the runtime asks to shorten it; when memory-mirror fails on a memory listed in no index; before trimming or curating distilled-memory.md; when retiring, archiving or sorting memories into topic folders; and when a memory contradicts the live system.
 type: skill
 title: Agent Audit — interactive brain tune-up
 tags:
@@ -10,7 +10,7 @@ tags:
 - identity
 - fleet
 status: active
-timestamp: 2026-07-25T00:00:00Z
+timestamp: 2026-11-10T00:00:00Z
 ---
 # Agent Audit
 
@@ -22,11 +22,18 @@ the owner triggers it (there is no autonomous trigger) when he wants a periodic 
 
 ## What it reviews (five passes)
 
-1. **Skills** — what's missing (a procedure done repeatedly but not codified?), what's stale (steps changed?), what's obsolete (retire?). Pull candidates from `memory/auto/` (the mirrored working tier) and what actually happened since the last audit.
+1. **Skills** — what's missing (a procedure done repeatedly but not codified?), what's stale (steps changed?), what's obsolete (retire?). Pull candidates from `memory/auto/` (the mirrored working tier) and what actually happened since the last audit. **A trap recorded only in memory belongs in the skill that loads when the work happens**: move it there. **And read a fleet-common skill beside the agent-specific file it was extracted from**: extraction leaves a debt, and when one is several times the size of the other, the small one is stale by default.
 2. **Identity** (the `Who you are` section of `CLAUDE.md`) — is the voice/principles still accurate and useful? Small refinements only; big identity changes are rare and deliberate.
 3. **Contract** (scope, boundaries, gates — the rest of `CLAUDE.md`) — is the scope still right? Has the agent's lane shifted? Are the human-confirm gates still the correct set? Is anything in there that a capable model would do anyway, and could be cut?
-4. **Memory** — **This is the only pass that refreshes the curated tier**: mirroring is automatic, distilling is not, so a skipped audit is how that tier silently falls months behind. Five checks, in this order:
-   - **Audit both memory files that are always on, not one.** `distilled-memory.md` *and* the runtime index (`MEMORY.md`) are in context every session. The index is the easier one to forget and the one a fresh session reads first — it grows a line per memory forever. `agentic-divergence-check` counts it in the always-on total it prints and asserts its read limit, and `memory-mirror` asserts nightly that every memory has a line in it. An index line that summarises a memory it no longer matches is a wrong instruction, not a stale note.
+4. **Memory** — **This is the only pass that refreshes the curated tier**: mirroring is automatic, distilling is not, so a skipped audit is how that tier silently falls months behind.
+
+   **Every audit reviews the whole runtime store, not only the index size:** classify every memory
+   (keep, trap, live work, topic folder, retire, update), copy unique facts before anything leaves
+   the index, put the plan past an advisor and the owner, then apply and prove nothing was lost — the
+   reachability check, the count, and a recall probe from a fresh session. The procedure, with what
+   the first run on 2026-11-08 changed, is in `references/memory-review.md`: read it and follow it rather
+   than re-deriving it. The checks below apply inside it, in this order:
+   - **Audit both memory files that are always on, not one.** `distilled-memory.md` *and* the runtime index (`MEMORY.md`) are in context every session. The index is the easier one to forget and the one a fresh session reads first — it grows a line per memory forever. `agentic-divergence-check` counts it in the always-on total it prints and asserts its read limit, and `memory-mirror` asserts nightly that every memory has a line in it, or in its topic folder's `index.md`. An index line that summarises a memory it no longer matches is a wrong instruction, not a stale note.
    - **Delete duplicates from the curated tier — but prove the duplicate first.** Standing decisions and closed questions only; lessons learned and tracked state ("still open: X") are the two categories the mandate excludes by name and the two that reappear most.
 
      **Before deleting any line, run two greps and cite both hits:** one against `memory/auto/` and one against the **runtime store** (`~/.claude/projects/-home-<agent>/memory/`). They are not interchangeable — `auto/` is a mirror up to 24h stale, so checking only it can declare a fact written today a "duplicate" and delete the only copy. If you cannot cite `file:line` for the equivalent fact, it is not a duplicate: keep it.
@@ -44,22 +51,34 @@ the owner triggers it (there is no autonomous trigger) when he wants a periodic 
 
      - **Order by the frontmatter `modified` field, not by file mtime.** mtime records when the file was last *written*, and a bulk restore or a re-sync resets it for the whole store at once. Measured 2026-09-03: **26 of 72 memories shared a single mtime minute** while their own frontmatter dated them up to a month earlier — so ordering by mtime buried the oldest content at the top of the "newest" list, and the two worst defects found that day both sat in that block. Where a memory has **neither** field (21 of the same 72), say so out loud and treat it as oldest: an unknown age is not a young one.
      - **Scope to what recall actually reads.** The `description` line and the imperative sentences ("never", "always", "must") are the parts that reach a future session as an instruction. A stale clause in a body paragraph costs a re-read; a stale `description` costs a wrong action — that is the field the index line mirrors and the recall layer matches on.
-     - **Verify against the live system, never against another memory.** Query the control plane, list the directory, read the config as it is now. Two memories agreeing is not evidence: they can be wrong together, which is the whole lesson of `asserted-control-is-not-a-control` — config and contract both claimed a Cloudflare Access policy that had never existed.
+     - **Verify against the live system, never against another memory.** Query the control plane, list the directory, read the config as it is now. Two memories agreeing is not evidence: they can be wrong together — in the reference deployment, config and contract both claimed a Cloudflare Access policy that had never existed.
 
-   - **Correct at the source, never in the curated tier.** `memory/auto/` is an rsync `--delete` mirror: editing it is reverted, and restating the correction in `distilled-memory.md` creates a second thing to keep true (observed 2026-08-18 — a whole "corrections" section that had itself gone stale). Edit the runtime memory; the mirror follows that night. Use the memory tooling to do it — a raw shell edit leaves the frontmatter `modified:` field behind, so the memory then claims a freshness it does not have.
+   - **Correct at the source, never in the curated tier.** `memory/auto/` is an rsync `--delete` mirror: editing it is reverted, and restating the correction in `distilled-memory.md` creates a second thing to keep true (observed 2026-08-18 — a whole "corrections" section that had itself gone stale). Edit the runtime memory; the mirror follows that night. Use the memory tooling to do it — a raw shell edit leaves the frontmatter `modified:` field behind, so the memory then claims a freshness it does not have. Before rewriting a stale fact, run `git log --diff-filter=A -- <path>`: the answer is usually "it was true once", and *when it stopped being true* is worth writing down. If you cannot name the command whose output you read, do not write "verified".
 
-   - **Retire what is dead, and shorten what is already recorded — the two growth steps (2026-09-06).**
+   - **Retire what is dead, shorten what is already recorded, sort the rest into topics — the growth steps (2026-09-06, 2026-11-08).**
      The index has a hard read limit set by the runtime (200 lines or 25 KB of `MEMORY.md`; everything
-     past it is silently dropped) and `agentic-divergence-check` reports the index size on every run and
+     past it is silently dropped — on 2026-11-08 a 25,321-byte, 24,947-character index loaded whole, so
+     the 25 KB is likely characters or KiB; the checker's 25,000 bytes fires early, which is safe) and `agentic-divergence-check` reports the index size on every run and
      warns past 80%. This step, not a threshold, is what keeps it under: (a) **retire dead episodic index
      lines** — a handoff that landed, a WIP whose work shipped, a QA round long closed. Retiring means
-     deleting the *index line*; the memory file stays (the mirror keeps it in git either way), so a
-     future session that needs the detail can still find it by `grep`. Measured 2026-09-06 on the
+     deleting the index line **and moving the file into the store's `archive/`**: `memory-mirror` fails
+     nightly on any top-level memory with no index line, so a line deleted with its file left in place
+     turns the mirror red (found 2026-11-08; the 2026-10-16 run moved the files without the skill saying
+     so). The mirror keeps both in git, and `grep` over `archive/` still finds the detail. Since
+     2026-11-08 the session that closes an episode retires it itself (`memory-policy.md`, "Episodic
+     memories close themselves"); this step catches what was missed. Measured 2026-09-06 on the
      reference agent: 13 of 79 lines were of this kind. (b) **Reduce distilled bullets to verdict +
      pointer** wherever the bullet already names the decision record that holds its reasoning. The file
      is `@`-imported into every session; it grew 2.4× in fifteen days by carrying reasoning twice.
-     Both are trims, so both run under the grep-and-cite rule above and land as one reviewed `[audit]`
-     commit. Never do either from the session that happened to notice the number.
+     (c) **Sort standing memories into topic folders** (2026-11-08,
+     `policies/memory-policy.md`, "The index lists topics, not memories"): the index keeps cross-product memories,
+     behavioural rules, closed questions, traps triggered by an action, and one pointer per
+     `memory/<topic>/index.md`. Move each new top-level memory specific to one product or context into
+     its folder and list it in that `index.md`; a trap a script can enforce becomes a check in the
+     script, then retires. Leave alone what a live session is working on. `memory-mirror` fails on a memory listed
+     nowhere, so the move and the line land together.
+     All three are trims, so all run under the grep-and-cite rule above and land as one reviewed
+     `[audit]` commit. Never do any from the session that happened to notice the number.
 5. **Measure one run from its transcript, not from recollection.** Pick a procedure that has actually
    executed since the last audit — an interview, a decision loop, a deploy — and count what it did
    from `~/.claude/projects/-home-<agent>/<session>.jsonl`: how many times each tool fired, at what
@@ -84,7 +103,7 @@ the owner triggers it (there is no autonomous trigger) when he wants a periodic 
 1. **Load inputs:** the agent's `CLAUDE.md` (its whole always-on contract), `skills/`, `memory/distilled-memory.md` and `memory/auto/` (the nightly mirror of the runtime working tier).
 2. **Work pass by pass; collect findings, then ask once.** Present each pass's findings compactly as facts + a recommendation, and gather approvals in **one** decision at the end (a multi-select beats five sequential questions — five findings would otherwise mean five interruptions). Separate facts / assumptions / recommendations, and be explicit when a pass yields *no* change: a stable identity is a good signal, not a failed audit.
 3. **Draft each change as a diff** and get the owner's explicit approval before applying — especially for `CLAUDE.md` (the always-on contract is the highest-drift surface, and the only one that binds).
-4. **Apply approved changes:** use the `skillify` skill for skill create/update/retire; edit `CLAUDE.md` and `memory/distilled-memory.md` directly. One reviewed git commit per coherent change (prefix `[audit]`).
+4. **Apply approved changes:** use the `skillify` skill for skill create/update/retire; edit `CLAUDE.md` and `memory/distilled-memory.md` directly. One reviewed git commit per coherent change (prefix `[audit]`). A commit left unpushed — even on purpose — is a nightly alarm scheduled for later (kb-sync and the mirror both trip on it): say so to the owner in the same breath, and after the push clear a failed unit by running it by hand, not with `systemctl reset-failed`.
 5. **Close the loop:** note what was actioned versus deferred, so the next audit starts from a known point.
 6. **Report** what changed and what was skipped.
 

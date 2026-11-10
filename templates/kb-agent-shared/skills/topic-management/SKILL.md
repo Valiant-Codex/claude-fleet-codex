@@ -1,6 +1,6 @@
 ---
 name: topic-management
-description: Manage your own Remote Control topic sessions with the root-owned `claude-topic` wrapper — list, create, restart, stop, rename, remove, and recover a topic the app says it cannot find. Self-only, each agent manages its own topics; cross-agent work goes through the privileged agent. Use when the owner asks in session to add / rename / remove / restart / list one of your topics, or when a topic is active but unreachable.
+description: Manage your own Remote Control topic sessions with the root-owned `claude-topic` wrapper — list, create, restart, stop, rename, remove, fork, and recover a topic the app says it cannot find. Self-only, each agent manages its own topics; cross-agent work goes through the privileged agent. Use when the owner asks in session to add / rename / remove / restart / list one of your topics; when a topic is active but unreachable, answers "session can't be found", or logs "Remote Control disconnected (HTTP 403)"; when status shows drift or "ALREADY SPLIT" after a /clear; when a topic says it "needs to sign in again" after a /login; when attaching or parking an MCP server; and before restarting a topic that may be waiting on a question.
 type: skill
 title: Topic Management
 tags:
@@ -10,7 +10,7 @@ tags:
 - systemd
 - sessions
 status: active
-timestamp: 2026-08-16T00:00:00Z
+timestamp: 2026-11-10T00:00:00Z
 ---
 # Topic Management
 
@@ -40,6 +40,7 @@ claude-topic restart <key>              # resumes the SAME conversation
 claude-topic restart --new <key>        # start a FRESH conversation (see below)
 claude-topic stop <key>                 # stop + disable; state survives, resumable later
 claude-topic remove <key>               # ⚠️ unregister for good — registry + state + unit
+claude-topic fork <key>                 # same conversation and history, NEW sessionId and bridge
 claude-topic rotate <key>               # abandon the conversation, get a NEW bridge id
 claude-topic remember <key>             # record the running topic's live sessionId
 ```
@@ -98,10 +99,18 @@ intent is "not now": it disables the topic and keeps it resumable.
 
 ## When a topic is active but the app says the session cannot be found
 
-That is a stale bridge id, not a dead process — `restart` will not fix it, because it resumes the same
-conversation and the same bridge. Use `rotate <key>`: it abandons the conversation (appending the old
-sessionId to `~/.config/agent/topics.rotated`, so it stays addressable) and comes back with a new
-bridge id and a new URL. Being `active` and `enabled` does **not** mean reachable.
+That is a dead bridge id, not a dead process — `restart` will not fix it, because the bridge id derives
+from the resumed conversation, so a restart re-announces the same dead id. **Use `fork <key>` first**:
+same conversation with its history, new sessionId and new bridge id. `rotate <key>` is for when the
+history is not worth keeping: it abandons the conversation and starts blank. Both append the old
+sessionId to `~/.config/agent/topics.rotated` first, so it stays readable on disk. Being `active` and
+`enabled` does **not** mean reachable: open the URL.
+
+The same fix applies to a topic whose transcript logs `Remote Control disconnected — Remote Control
+server rejected the request (HTTP 403)` with nothing wrong on the host (all topics of the fleet,
+2026-10-30/31): a restart re-hit the 403 within seconds, `fork` fixed every one. Find it by grepping
+your transcripts for `Remote Control disconnected`; `status <key>` shows `bridge: <none — not on Remote
+Control>`.
 
 ## Gotchas
 
@@ -120,7 +129,18 @@ bridge id and a new URL. Being `active` and `enabled` does **not** mean reachabl
   means it is not and a restart would adopt the newer branch, `unknown` means it could not tell —
   which is **not** the same as clean. Do not read this out of the prose output with a regex; that is
   how a guardian ended up silently reporting healthy for a stopped topic.
-- **MCP config changes need a restart** — MCP servers load at process start.
+- **After a `/clear`, `drift yes` is repaired with `remember <key>`, never a restart.** A cleared
+  session writes no bridge line until its first message, so the stored pointer can stay on the
+  pre-clear conversation. "Restart to adopt" would resume that old conversation and undo the `/clear`.
+  `drift unanchored` means the topic is enabled with no stored pointer at all: a restart starts blank.
+- **A restart drops a pending question.** If the topic is waiting on an `AskUserQuestion`, the
+  conversation survives the restart but the question is silently gone and not re-asked; the agent reads
+  "continue" as nothing to do. Answer it first, or tell the agent to re-ask after the restart.
+- **Things read only at process start need a restart:** MCP servers, new sub-agent definitions, and
+  credentials. A `/login` done in another session rewrites `~/.claude/.credentials.json` but the
+  running topics keep the old token and answer "needs to sign in again" until each one is restarted.
+- **Topics run the build they started with.** Different topics can be on different Claude Code
+  versions at once. `readlink /proc/<pid>/exe` says which build a topic is really on.
 - **Never restart a topic to "apply" a change you have not committed.** The unit re-reads the repo; an
   uncommitted change is not there.
 
@@ -128,15 +148,22 @@ bridge id and a new URL. Being `active` and `enabled` does **not** mean reachabl
 
 Every MCP tool **name** sits in the always-on context at roughly 16 tokens, whether or not you touch
 that server. One ~546-tool server measured 8,824 tokens — 23% of a whole session — paid on every
-session forever. `scripts/mcp-park` moves a server's definition between `~/.claude.json` (attached)
+session forever. `mcp-park` moves a server's definition between `~/.claude.json` (attached)
 and `~/.config/agent/mcp-parked.json` (parked), atomically and **without ever printing it**: the
 definition normally carries an API key.
 
+Run it by its full path (it is not on PATH):
+
 ```bash
-scripts/mcp-park status <server>                  # attached / parked / not configured
-scripts/mcp-park on  <server> --restart <topic>   # attach, then restart so it loads
-scripts/mcp-park off <server> --restart <topic>   # park it again when the work is done
+P=~/.claude/skills/topic-management/scripts/mcp-park
+$P status <server>                  # attached / parked / not configured
+$P on  <server> --restart <topic>   # attach, then restart so it loads
+$P off <server> --restart <topic>   # park it again when the work is done
 ```
+
+It sees only **user-scoped** servers (top-level `mcpServers` in `~/.claude.json`). A server defined
+per project (under `projects.<dir>` in that file) reports "not configured" here; measure the context
+cost from the directory the topic runs in, or it is under-reported.
 
 The restart is what makes it take effect, which is why this lives here rather than in a skill of its
 own. Afterwards, **open the topic's URL** — a restart cannot prove the bridge is still served.
@@ -148,6 +175,7 @@ actually opens; `git status` in your brain repo is clean afterwards.
 
 ## Related
 
-- `manage-agents` (privileged agent only) — the full agent lifecycle, and cross-agent topic work.
-- `deploy/topics.tsv` in your own repo — the versioned registry; `~/.config/agent/topics.state` holds
-  the unversioned `key→sessionId` runtime state.
+- Use the `manage-agents` skill (privileged agent only) for the full agent lifecycle and cross-agent
+  topic work.
+- `deploy/topics.tsv` in your own repo is the versioned registry (the wrapper writes it; do not edit
+  it except to rename); `~/.config/agent/topics.state` holds the unversioned `key→sessionId` state.

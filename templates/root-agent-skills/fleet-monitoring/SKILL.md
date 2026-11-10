@@ -45,7 +45,15 @@ Design + rationale: the Claude Fleet Codex docs (`monitoring.md`). This is the o
 ## Common ops
 
 - **Test detection (no ping):** `sudo agentic-monitor --dry-run`.
-- **Test the Telegram chain:** `curl --data-raw "test" "$HC_URL/fail"` then `curl "$HC_URL"` (clears).
+- **Test the alert chain** without putting `HC_URL` on a command line or in a transcript (it is a
+  capability URL: whoever holds it can silence the dead-man's switch):
+  `sudo bash -c 'u=$(sed -n "s/^HC_URL=//p" /etc/agentic-monitor.env) && curl -fsS --data-raw test "$u/fail" >/dev/null && curl -fsS "$u" >/dev/null && echo sent'`
+  (fail, then clear). `--dry-run` prints `<HC_URL>`, never the URL itself.
+- **`agentic-divergence-check` exits 1 when it has findings.** Its unit sets `SuccessExitStatus=1`, so
+  "failed" on that unit means it could not run, not that it found drift.
+- **"Active" is not "reachable".** Remote Control reachability is server-side and cannot be observed
+  from the box: every local layer can be green through a total outage. Do not add a local
+  reachability check; it would report green for exactly that failure.
 - **Silence known noise:** add a substring to `MONITOR_EXCLUDE_CONTAINERS` / `MONITOR_EXCLUDE_UNITS` in
   `/etc/agentic-monitor.env` — exclude the known so a real problem stands out. Keep excludes few and
   documented.

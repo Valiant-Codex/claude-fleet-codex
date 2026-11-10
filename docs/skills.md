@@ -31,6 +31,17 @@ status: active            # active | draft | superseded | archived
 triggered; `references/`/`scripts/` load only when referenced. Keep the body lean and point to
 its own `references/` for depth instead of duplicating it.
 
+Three authoring rules that decide whether a skill works, all in `skillify`:
+
+- **Lean the description slightly pushy.** Models under-trigger skills far more often than they
+  over-trigger them, so name the tasks, words and symptoms that should fire it. An extra firing costs one
+  read; a missed one costs the procedure. The exception is a skill whose every firing is expensive
+  (`decision-loop` runs an advisor pass each time): keep its triggers tight on purpose.
+- **Say "run" or "read" for every file the body points to.** An unlabelled script is read as
+  documentation and its logic improvised again.
+- **A trap recorded only in memory belongs in the skill** that loads when the work happens. The memory
+  index carries one line; the skill carries the rule at the moment it is needed.
+
 ## Registration (automatic)
 
 The runtime's skills directory (`~/.claude/skills` for Claude Code) is a **whole-directory symlink** to

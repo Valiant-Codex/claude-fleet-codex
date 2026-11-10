@@ -6,6 +6,63 @@ All notable changes to **claude-fleet-codex** are documented here. The format is
 versions may include structural changes. `1.0.0` is reserved for a deliberate "stable and proven"
 milestone.
 
+## [0.13.0] — 2026-11-10 — Memory topic folders and retirement at close; skills carry their traps
+
+### Added
+
+- `templates/kb-agent-shared/policies/memory-policy.md`: two rules. Episodic memories close themselves
+  (written with their closing condition; the closing session moves the file to the store's `archive/`
+  and drops its index line). The index lists topics, not memories (cross-context rules, closed questions
+  and action-triggered traps keep a line; the rest sits in one-level topic folders with an `index.md`).
+  Also: a runtime/canonical disagreement is settled by the live system, not by a tier.
+- `templates/kb-agent-shared/skills/agent-audit/references/memory-review.md`: the whole-store review
+  procedure behind pass 4. `agent-audit/SKILL.md` points to it and gains the topic-folder sort.
+- `templates/infra/tests/`: fixture tests for `memory-mirror` and `claude-topic-session-hook`; each
+  failing case is shown to fail on the 0.12.0 scripts.
+- `templates/kb-agent-template/CLAUDE.md`: the retirement rule, under "Your durable memory".
+- `templates/kb-agent-shared/skills/skillify/SKILL.md`: descriptions lean slightly pushy (models
+  under-trigger); every file a skill points to is labelled "run" or "read".
+- Traps moved from memory into the skills that load when the work happens: `topic-management` (fork
+  first for a dead bridge, the HTTP 403 class, drift after `/clear` is repaired with `remember`, a
+  restart drops a pending question, what loads only at start, `mcp-park` by full path and user scope
+  only); `advisor-review` (the 5-hour limit, a dead sub-agent returns nothing); `decision-loop` (grep the
+  doctrine by quoted phrase, the four supersession fields, content inside the question, options inherit
+  the framing); its research brief (vendor docs last, WebFetch truncation, fabrication fills the gap);
+  `knowledge-governance-workflow` (sweep after a fact changes, no deleted path in backticks, stage by
+  path, shared checkouts); `agent-audit` (extraction debt, correcting a stale fact, unpushed commits,
+  liveness from transcript timestamps); `fleet-brain-change`, `fleet-monitoring`, `patch-management` in
+  `root-agent-skills/`. Descriptions name the situations that should fire each skill.
+- `docs/skills.md`: the three authoring rules.
+
+### Fixed
+
+- `templates/infra/scripts/memory-mirror`: the count guard counted top-level memories only, so every
+  retirement to `archive/` read as a deletion and failed the unit; reachability now follows topic
+  folders (`MEMORY.md` → `<folder>/index.md` → memory), `archive/` exempt, nested folders refused.
+- `templates/infra/bin/claude-topic-session-hook`, `templates/infra/bin/claude-topic`: after a `/clear`
+  the hook waited for a bridge line that is written only at the first message, gave up, and left the
+  topic showing drift; it now reads the process's own session file. `status` no longer reports ALREADY
+  SPLIT for a fresh clear, whose suggested restart would have undone it.
+- `templates/infra/scripts/agentic-divergence-check`: bootstrap paths resolve against sibling repos
+  too, not only the brain.
+- `templates/infra/scripts/agentic-monitor`: `--dry-run` printed `HC_URL`, a capability URL, in full.
+- `docs/monitoring.md`, `README_AGENT.md`, `root-agent-skills/fleet-monitoring`: the alert-chain test
+  put `HC_URL` on the command line; it now reads the URL inside a root shell.
+- `topic-management` and `mcp-park`'s warning sent a dead bridge to `rotate`, which discards the
+  history; `docs/runtime.md` said only `rotate` mints a new bridge id. `fork` is the first fix.
+- `docs/memory.md`: retiring an episodic memory said "delete the index line, the file stays", which now
+  fails the mirror; it moves to `archive/`.
+
+### Reference deployment, not ported
+
+- The nightly offsite backup (Backrest + restic to one storage provider), its success marker, the
+  monitor's freshness check and its installer: provider-specific. `codex-propagation-check` reports
+  `install-backup` as a gap on purpose.
+- The divergence check leaving its report for a dashboard this template does not ship.
+- The usage-limit resume hook guards, as in 0.12.0.
+- Traps specific to the reference deployment's own stack (its PaaS, DNS provider, workflow engine,
+  website build), moved into its private skills.
+
 ## [0.12.0] — 2026-10-01 — skillify interviews the owner; agent-audit reads a transcript
 
 ### Added
@@ -1810,6 +1867,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.13.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.13.0
 [0.12.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.12.0
 [0.11.2]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.11.2
 [0.11.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.11.1

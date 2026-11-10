@@ -5,7 +5,7 @@
 # deferred to ToolSearch, names are not — at roughly 16 tokens per tool. On the reference deployment
 # one ~546-tool infrastructure server measured **8,824 tokens, 23% of the whole session**, paid on
 # every session whether or not that server was touched. Park what you do not use continuously.
-# See docs/context-budget.md.
+# Measured in the reference deployment; the method is in claude-fleet-codex docs/context-budget.md.
 #
 # HOW. The server definition lives in ~/.claude.json (user scope) when attached, and in
 # ~/.config/agent/mcp-parked.json when detached. Both are mode 0600 and outside git: the definition
@@ -75,6 +75,7 @@ if [ -n "$RESTART" ]; then
   wrapper derives it from the Remote Control bridge, so a stale stored pointer no longer sends you
   back days), but reachability is server-side state this box cannot observe. Run `claude-topic urls`
   and OPEN the topic's URL. If it answers "session can't be found", the bridge is dead and the fix
-  is `claude-topic rotate <key>` — not another restart, which would re-announce the same dead id.
+  is `claude-topic fork <key>` (keeps the history; `rotate` if it is not worth keeping) — not another
+  restart, which would re-announce the same dead id.
 WARN
 fi
