@@ -41,7 +41,10 @@ no agent can rewrite what another agent executes, and it's installed only by the
 ```
 claude-topic list                 # all topics: key, service state, sessionId, display name
 claude-topic urls                 # every topic's Remote Control URL (test them by hand)
-claude-topic new <key> "<Name>"   # register + start under systemd, capture the new sessionId
+claude-topic new "<Name>"         # register + start under systemd, key derived from the name
+claude-topic new <key> "<Name>"   # the same with a key you choose
+claude-topic key-for "<Name>"     # print the key `new` would derive; changes nothing
+claude-topic rename <key> "<Name>"  # new name in registry AND app — forks: new sessionId, new link
 claude-topic restart <key>        # systemctl restart — resumes the SAME conversation
 claude-topic restart --new <key>  # explicit opt-in: start a FRESH conversation
 claude-topic rotate <key>         # abandon the conversation, mint a NEW bridge id
@@ -49,6 +52,7 @@ claude-topic fork <key>           # same conversation, NEW sessionId + NEW bridg
 claude-topic rotate-all           # rotate every enabled topic — a manual, fleet-wide reset
 claude-topic stop <key>           # stop + disable the service (sessionId is kept)
 claude-topic remove <key>         # unregister for good (registry + state + unit)
+claude-topic archive <key>        # copy the conversation to ~/.config/agent/archive/, then remove
 claude-topic status <key>         # service state + stored/live/derived sessionId + bridge URL
 claude-topic status <key> --porcelain   # the same, as field<TAB>value lines, for machines
 claude-topic remember <key>       # persist the running topic's live sessionId to state
@@ -60,6 +64,38 @@ fast rather than letting systemd fail-loop a topic: unknown keys are rejected be
 called, and a restart is refused when there's nothing to resume (no stored session ID, or one whose
 transcript is missing) — both point you at `--new`, the only way to deliberately start blank. These
 guards encode real incidents; keep them.
+
+A few verbs carry costs worth knowing before you run them:
+
+- **`new "<Name>"`** derives the key (accents folded, dashes, at most 40 characters) and skips any key
+  that is registered, has a unit, or still holds a stored sessionId — reusing such a key would resume
+  the old conversation. `key-for` prints what it would pick.
+- **`rename`** forks. The app shows a new name only on a new session (a restart under another
+  `--remote-control` name, or a `/rename` from outside, changes only the local name), so the wrapper
+  changes and commits the registry row, writes the new title into the conversation, then forks: same
+  history, new sessionId, **new link**, and a question pending in the session is lost. A stopped topic
+  is refused. A rename made in the app also sticks, and `list --json` reports it as `app_name`.
+- **`remove` does not keep the conversation.** The transcript stays on disk only until Claude Code's
+  own cleanup deletes it (idle past `cleanupPeriodDays`, default 30). **`archive`** copies it first to
+  `~/.config/agent/archive/<date>-<key>-<sid8>/`, which nothing cleans; restoring is by hand
+  (`manage-agents`). Both are human-confirm steps.
+- **`stop` and `remove` report what they could not stop.** They never kill anything themselves; when a
+  process is still in the unit's cgroup afterwards (typically another user's — see below) they name it,
+  and `remove` says "Gone for good" only when nothing was left.
+
+### Long-running processes started from a topic
+
+A topic is a systemd user unit, and everything it starts lives in that unit's cgroup — including a
+process run as **another** Unix user, such as an unprivileged build user's dev server launched with
+`sudo -u <builduser> … &`. The topic's own systemd manager cannot signal that process, so it survives
+`stop` and `remove`, keeps the unit loaded, and the topic stays listed as if it were alive. Start such
+servers in their own transient scope instead:
+
+```
+systemd-run --user --scope -- sudo -u <builduser> <command>
+```
+
+Not root's `systemd-run --uid=<builduser>`: that keeps root's supplementary group 0 in the process.
 
 ### The pointer goes stale on its own, and that is the hard part
 
@@ -171,6 +207,49 @@ on the go and your laptop at the desk, with no extra gateway service to run, sec
 > and the privileged one can root the box by chat. That's why the privileged agent follows strict
 > human-confirm gates and stays off broad content-ingesting integrations. See
 > [`multi-agent-governance.md`](multi-agent-governance.md).
+
+## Routines
+
+Optional. `claude-routine` (root-owned at `/usr/local/bin/claude-routine`, installed by
+`install-host-services`, needs `python3-yaml`) runs **scheduled headless Claude Code runs** under an
+agent's own Unix user; installing it schedules nothing. A routine is `routines/<name>.md` in that
+agent's brain: YAML frontmatter (`type: routine`, a systemd `OnCalendar` schedule, the model, the
+built-in tools it may use — never Bash —, the exact MCP tool names, turn/budget/time limits), then the
+prompt. The agent writes it; the `agent-routine` skill is the procedure.
+
+**It runs only in the exact version root approved.** `approve` stores a root-owned copy of the bytes
+whose sha256 the approver read; any later edit — by the agent, or arriving through kb-sync — puts the
+routine back to "changed" and it does not run until approved again.
+
+```
+claude-routine new <agent> <name>               # as the agent: write a draft definition
+claude-routine list --json                      # every agent's routines, state, next and last run
+claude-routine show <agent> <name> --json       # text, sha256, approved text, recent runs
+claude-routine log <agent> <name> <run_id>      # tail of one run's stream-json log
+claude-routine approve <agent> <name> <sha256>  # root: approve exactly the bytes with that hash
+claude-routine enable <agent> <name>            # root: write and start the timer
+claude-routine disable <agent> <name>           # root: stop the timer, remove its units
+claude-routine run-now <agent> <name>           # root: one run, now
+claude-routine delete <agent> <name>            # root: units, approval and runs (the file is git's)
+```
+
+`enable` and `run-now` write `routine-<agent>-<name>.{service,timer}` into `/etc/systemd/system`
+(`approve` rewrites them for an enabled routine) — the one place units are written outside
+provisioning ([`config-model.md`](config-model.md)). Approvals and run records live under
+`/var/lib/claude-routines`, not in git: a rebuilt box approves its routines again. Each run is `claude -p`
+in an empty working directory, with hooks and auto-memory off and only the declared tools; it fails
+unless the declared MCP servers are connected, no undeclared tool was called, and the reply ends with
+`ROUTINE-STATUS: ok`. A failed run leaves the service failed, which `agentic-monitor` reports.
+
+Without a console, approval is whoever has root. An enabled routine is an unattended writer: treat
+`enable` as a human-confirm step, whoever types it.
+
+**It conflicts with the shipped settings.** `exec` refuses to run while the agent's
+`~/.claude/settings.json` has a non-empty `permissions.allow` or any `additionalDirectories`, or while
+a `~/.claude/CLAUDE.md` exists: either would widen what was approved. The template
+`deploy/claude-settings.json` ships an `allow` list (the agent's Node and `claude-topic`). An agent
+provisioned from it unchanged cannot run routines — empty its `allow` list and re-provision first;
+those commands then ask for permission in session.
 
 ## Bring-up recap
 

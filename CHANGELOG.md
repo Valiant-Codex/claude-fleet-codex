@@ -6,6 +6,52 @@ All notable changes to **claude-fleet-codex** are documented here. The format is
 versions may include structural changes. `1.0.0` is reserved for a deliberate "stable and proven"
 milestone.
 
+## [0.14.0] — 2026-12-07 — Routines approved by hash; topics gain rename and archive; a stop says what it could not end
+
+### Added
+
+- `templates/infra/bin/claude-routine` (+ four fixture suites): local scheduled routines. A definition
+  lives in the agent's brain repo (`routines/`); only bytes matching a root-owned approved copy run;
+  `approve`, `enable`, `run-now`, `disable`, `delete` are root-only; units are written to
+  `/etc/systemd/system`. Installed by `install-host-services` (no timer enabled).
+- `templates/kb-agent-shared/skills/agent-routine/`: the agent's side of a routine (create, change,
+  remove, read a run). States that a non-empty `permissions.allow` or `additionalDirectories` in the
+  agent's settings makes every run refuse.
+- `templates/infra/bin/claude-topic`: `new "<Name>"` derives the key; `key-for`; `rename` (registry row,
+  commit, then fork: new session id and link); `archive` (copy the conversation out of reach of
+  `cleanupPeriodDays`, then remove); `list --json` publishes `app_name`. Fixture suites for name,
+  rename and archive.
+- `templates/kb-agent-template/deploy/claude-settings.json`: registers `claude-topic-session-hook` as a
+  SessionStart hook, which the docs and the divergence check already assumed.
+- `templates/kb-agent-template/CLAUDE.md`: a permission rule is not a place for a secret; the wider
+  definition of credential exposure; the destructive gate is about recoverability, with discovery
+  output shown first; a green check is not a verified change, and a gate is never disabled to land work.
+- `docs/runtime.md`: the topic verbs and their costs; long-running processes under another uid; a
+  Routines section. `docs/console.md`: rename, archive, routines as a second CLI to wrap.
+
+### Changed
+
+- `knowledge-governance-workflow`: `routine` joins the closed type vocabulary (ten values);
+  `agentic-divergence-check` accepts it.
+- `topic-management`, `manage-agents`: create by name, rename, archive vs remove, manual restore of an
+  archive. `fleet-monitoring`: no web console assumed for host access.
+- `docs/config-model.md`: Tier 3 is no longer "the only step" that installs executables
+  (`install-host-services` does) or writes units (routine `enable`/`run-now`); Tier 2 stays inert.
+  Skill counts (seven), the brain shape (optional `routines/`), prerequisites (`python3-yaml`, `jq` for
+  tests) updated across `README.md`, `README_AGENT.md` and `docs/`.
+
+### Fixed
+
+- `templates/infra/bin/claude-topic`: `stop` and `remove` read the unit's cgroup before stopping and
+  report processes the stop could not end (another user's, e.g. a build user's dev server started from
+  the topic), which keep the unit loaded as a ghost; `remove` says "Gone for good" only when clean.
+  Detection only: exit codes unchanged. Fixture suite fails 13 times on the 0.13.0 script.
+- `templates/infra/scripts/kb-sync`: skips linked worktrees, which are a session's working copy.
+- `README_AGENT.md`: a misnamed brain is reported by every host script, not missed silently.
+- `templates/kb-agent-shared/policies/github-access-policy.md`,
+  `templates/root-agent-skills/manage-agents/references/github-access.md`: a reference-deployment repo
+  name replaced by a placeholder.
+
 ## [0.13.0] — 2026-11-10 — Memory topic folders and retirement at close; skills carry their traps
 
 ### Added
@@ -1867,6 +1913,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.14.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.14.0
 [0.13.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.13.0
 [0.12.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.12.0
 [0.11.2]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.11.2

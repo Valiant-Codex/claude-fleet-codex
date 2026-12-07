@@ -121,7 +121,7 @@ Three example archetype agents: **root-agent** (privileged infra/ops, has sudo),
 | `kb-agent-template` | RW | — | — | the seed brain; the root-agent provisions new agents from it (`manage-agents`). Same argument as the row above: a template is instructions a future agent will load. |
 | `infra` | RW | — | — | infra / ops (host layer, root-agent only) |
 | `kb-business` | — | RW | — | business KB |
-| `web-main` | — | — | RW | website; the dev-agent owns the app layer |
+| `acme-website` | — | — | RW | website; the dev-agent owns the app layer |
 | _future `web-app` repos_ | — | — | RW | small web apps built by the dev-agent |
 
 Read is **org-wide** (base permission `read`); the RW/R/— entries above therefore encode **write** intent — `—` still means "no write", not "no read".

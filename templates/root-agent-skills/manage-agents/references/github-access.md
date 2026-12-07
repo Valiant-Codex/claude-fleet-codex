@@ -40,7 +40,7 @@ For each repo in the agent's row of the access matrix: repo → Settings → Col
 
 - **root-agent bot:** `kb-agent-ops-<name>` W, `kb-agent-shared` W, `kb-agent-template` W, `infra` W.
 - **cos-agent bot:** `kb-agent-cos-<name>` W, `kb-agent-shared` W, `kb-agent-template` R, `kb-business` W, `kb-intel` W.
-- **dev-agent bot:** `kb-agent-dev-<name>` W (once created), `kb-agent-shared` R, `web-main` W, future `web-app` repos W.
+- **dev-agent bot:** `kb-agent-dev-<name>` W (once created), `kb-agent-shared` R, `acme-website` W, future `web-app` repos W.
 
 (At more agents, prefer a per-agent org **team** with repo access instead of direct collaborators.)
 
@@ -103,7 +103,7 @@ git ls-remote https://<bot>:<token>@github.com/<ORG>/<BRAIN>.git   # the real te
 Repos per bot (from the access matrix — **write** intent; read is org-wide): root-agent bot →
 `kb-agent-ops-<name>`, `kb-agent-template`, `infra` · cos-agent bot → `kb-agent-cos-<name>`,
 `kb-agent-shared`, `kb-agent-template`, `kb-business`, `kb-intel` · dev-agent bot →
-`kb-agent-dev-<name>`, `web-main`. Note `kb-agent-shared` appears for the **cos-agent only** — it is
+`kb-agent-dev-<name>`, `acme-website`. Note `kb-agent-shared` appears for the **cos-agent only** — it is
 the sole direct writer in this example; the others read it (org base `read`) and never need a grant.
 To add a repo to a fine-grained token later, edit its repo list in place — the token value is unchanged.
 

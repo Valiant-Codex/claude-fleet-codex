@@ -7,6 +7,18 @@
       "Bash(claude-topic *)"
     ]
   },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/claude-topic-session-hook"
+          }
+        ]
+      }
+    ]
+  },
   "disableClaudeAiConnectors": true,
   "theme": "dark",
   "inputNeededNotifEnabled": true,

@@ -15,9 +15,10 @@ Minimal attack surface. Reachable from web, mobile, and desktop.
 > fleet-common skill, a change to the brain shape) plus **every safety or correctness fix**. Day-to-day
 > fleet-specific divergence is expected and is not a defect.
 
-> **About the skills that ship in `kb-agent-shared/skills/`.** Six of them are included — `skillify`,
+> **About the skills that ship in `kb-agent-shared/skills/`.** Seven of them are included — `skillify`,
 > `agent-audit`, `advisor-review`, `decision-loop`, `knowledge-governance-workflow`,
-> `topic-management`. They are not a
+> `topic-management`, `agent-routine` (the last drives the `claude-routine` CLI from `templates/infra`).
+> They are not a
 > starter pack of ideas: each one was written for, and repeatedly used by, the fleet in
 > [`docs/reference-architecture.md`](docs/reference-architecture.md) — the deployment this framework was
 > distilled from, which runs in production. They earned inclusion by proving useful there. Adopt the ones
@@ -114,7 +115,8 @@ draws the line.
 ```
 
 - **Host layer** (`templates/infra`) — everything that needs root: the `claude-topic` session
-  supervisor, the `kb-sync` git auto-refresh, the `agentic-monitor` dead-man's-switch. Installed once.
+  supervisor, the `kb-sync` git auto-refresh, the `agentic-monitor` dead-man's-switch, and the optional
+  `claude-routine` scheduler for owner-approved headless runs. Installed once.
 - **Agents** — one Unix user each; one privileged **root-agent** (has sudo, owns the host), plus any
   number of unprivileged agents in their own lanes. One agent can be enough.
 - **Brains** (`templates/kb-agent-template`) — one Git repo per agent, plus a shared governance repo

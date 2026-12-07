@@ -36,13 +36,23 @@ nothing. Secrets are the **only** exception — they never go in Git (see [`secr
 ### Tier 2 — `kb-sync` auto-refresh (every 15 min, no review)
 A timer fast-forwards each repo. It refreshes **only inert data**. It must **never** be the thing that
 installs an executable or grants a permission. Low-trust channel ⇒ low-risk payload only. Fail-safe: on
-a non-fast-forward or dirty repo it logs `skip` and moves on — never forces, never merges.
+a non-fast-forward or dirty repo it logs `skip` and moves on — never forces, never merges. A linked
+worktree (`.git` is a file) is skipped too: it is one session's working copy, and pulling it would move
+the base of a task in progress.
 
 ### Tier 3 — `provision-agent` (explicit, run by the privileged agent, reviewable)
-The **only** step that installs executables (to root-owned `/usr/local/bin`), writes systemd units,
-materializes live settings as **real installed copies** (not live symlinks into the auto-synced repo),
-enables linger, and starts sessions. It expects secrets to have been restored out-of-band and fails
-fast if they're missing.
+The step that installs executables (to root-owned `/usr/local/bin`, together with the host-wide
+`install-host-services`), writes the agent's systemd units, materializes live settings as **real
+installed copies** (not live symlinks into the auto-synced repo), enables linger, and starts sessions.
+It expects secrets to have been restored out-of-band and fails fast if they're missing.
+
+**One exception: routines.** `claude-routine enable` and `run-now` (root-only; `approve` too, for an
+enabled routine) write `routine-<agent>-<name>.{service,timer}` into `/etc/systemd/system`, outside
+any provisioning run. What they schedule is still gated: the unit runs only bytes that match a root-owned copy root
+made with `approve`, so a definition that arrives by git — Tier 2 — is data and never runs unapproved.
+The review point moves from re-provisioning to approval. Without a console in front of it, approval
+is whoever has root; an enabled routine is an unattended writer, so treat `enable` as a human-confirm
+step. See [`runtime.md`](runtime.md#routines).
 
 It is simultaneously:
 - the **portability mechanism** — a new box is `provision-agent <user> <brain>`;
@@ -89,5 +99,7 @@ It is simultaneously:
 | Shared governance | `kb-agent-shared` | kb-sync (inert) |
 | Curated settings / allowlist | `deploy/claude-settings.json` | **provision-agent** (real copy) |
 | Session wrapper + systemd unit | `infra` | **provision-agent** (root-owned) |
+| Routine definitions (optional) | `routines/` in the brain repo | kb-sync (inert); run only after root's `claude-routine approve`, scheduled by `enable` |
 | Secrets (tokens/keys) | **never** | restored out-of-band ([`secrets.md`](secrets.md)) |
 | Per-session auto-approvals, session IDs, account state | **never** | volatile, stays on the box |
+| Routine approvals and run records | **never** | root-owned under `/var/lib/claude-routines`; a new box approves again |

@@ -47,6 +47,7 @@ a brain-in-Git is. See docs/portability.md in the claude-fleet-codex repo.
 | `.mcp.json` | MCP server structure with `${ENV}` placeholders — **no secrets**. Documentation of intent: it is only *read* if the session's cwd is this repo, or if it is passed explicitly with `--mcp-config`. See docs/context-budget.md. |
 | `tools/` | This agent's tool notes. |
 | `skills/` | This agent's skills, **folder-per-skill** (`<name>/SKILL.md`); fleet-common ones symlink `shared/skills/*`. See docs/skills.md in the claude-fleet-codex repo. |
+| *(optional)* `routines/` | Scheduled routine definitions (`routines/<name>.md`, `type: routine`), only in a fleet that installs `claude-routine`; written by the agent, run only in the version <OWNER> approved. See the shared `agent-routine` skill. |
 | `memory/` | This agent's durable memory — two tiers: `distilled-memory.md` (hand-curated standing decisions) and machine-mirrored `auto/`. See docs/memory.md in the claude-fleet-codex repo. |
 | `shared/` | Symlink → sibling clone `../kb-agent-shared` (global policies, decisions, runtime reference). |
 

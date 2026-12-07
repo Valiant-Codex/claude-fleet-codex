@@ -1,6 +1,6 @@
 ---
 name: topic-management
-description: Manage your own Remote Control topic sessions with the root-owned `claude-topic` wrapper — list, create, restart, stop, rename, remove, fork, and recover a topic the app says it cannot find. Self-only, each agent manages its own topics; cross-agent work goes through the privileged agent. Use when the owner asks in session to add / rename / remove / restart / list one of your topics; when a topic is active but unreachable, answers "session can't be found", or logs "Remote Control disconnected (HTTP 403)"; when status shows drift or "ALREADY SPLIT" after a /clear; when a topic says it "needs to sign in again" after a /login; when attaching or parking an MCP server; and before restarting a topic that may be waiting on a question.
+description: Manage your own Remote Control topic sessions with the root-owned `claude-topic` wrapper — list, create, restart, stop, rename, remove, archive, fork, and recover a topic the app says it cannot find. Self-only, each agent manages its own topics; cross-agent work goes through the privileged agent. Use when the owner asks in session to add / rename / remove / archive / restart / list one of your topics; when a topic is active but unreachable, answers "session can't be found", or logs "Remote Control disconnected (HTTP 403)"; when status shows drift or "ALREADY SPLIT" after a /clear; when a topic says it "needs to sign in again" after a /login; when attaching or parking an MCP server; and before restarting a topic that may be waiting on a question.
 type: skill
 title: Topic Management
 tags:
@@ -10,7 +10,7 @@ tags:
 - systemd
 - sessions
 status: active
-timestamp: 2026-11-10T00:00:00Z
+timestamp: 2026-12-02T00:00:00Z
 ---
 # Topic Management
 
@@ -35,11 +35,15 @@ claude-topic list                       # key, state, sessionId, display name
 claude-topic urls                       # every topic's Remote Control URL
 claude-topic status <key>               # service state + stored/live/derived sessionId
 claude-topic status <key> --porcelain   # the same as field<TAB>value lines, with a drift verdict
-claude-topic new <key> "<Display Name>" # register + start, and commit topics.tsv
+claude-topic new "<Display Name>"       # register + start, key derived from the name
+claude-topic new <key> "<Display Name>" # the same with a key you choose
+claude-topic key-for "<Display Name>"   # print the key `new` would derive; changes nothing
+claude-topic rename <key> "<New Name>"  # new name in registry AND app: forks (new link; see Renaming)
 claude-topic restart <key>              # resumes the SAME conversation
 claude-topic restart --new <key>        # start a FRESH conversation (see below)
 claude-topic stop <key>                 # stop + disable; state survives, resumable later
 claude-topic remove <key>               # ⚠️ unregister for good — registry + state + unit
+claude-topic archive <key>              # copy the conversation to ~/.config/agent/archive/, then remove
 claude-topic fork <key>                 # same conversation and history, NEW sessionId and bridge
 claude-topic rotate <key>               # abandon the conversation, get a NEW bridge id
 claude-topic remember <key>             # record the running topic's live sessionId
@@ -48,7 +52,7 @@ claude-topic remember <key>             # record the running topic's live sessio
 Keys allow letters, digits, `.`, `_`, `-`. Neither a key nor a display name may start with `-`; the
 wrapper refuses, because `claude` would parse it as a flag rather than as the value.
 
-## Before any restart / stop / rotate / remove: is it *you*?
+## Before any restart / stop / rotate / rename / remove / archive: is it *you*?
 
 **The wrapper has no self-guard.** Nothing stops you from stopping or removing the very topic your
 session is running in — and the process executing the command is the one being killed. The command
@@ -67,8 +71,12 @@ it can be run from another topic, or by the privileged agent. Read-only commands
 ## Creating a topic
 
 ```bash
-claude-topic new research "<Agent> (research)"
+claude-topic new "Research (<Agent>)"
 ```
+
+The key (`research-<agent>` here) is derived from the name: accents folded, dashes, at most 40
+characters, with `-2`, `-3` added when the key is taken or still holds a stored sessionId. Give a key
+yourself (`new <key> "<Name>"`) only when you have a reason to.
 
 It registers the row, starts the unit, waits for the sessionId, and **commits `deploy/topics.tsv`
 itself**. Do not stage or commit that file by hand. On any failure it rolls back both sides — registry
@@ -84,18 +92,29 @@ blank — the wrapper warns, but read the output.
 
 ## Renaming
 
-There is no `rename` verb. Edit the display name in `deploy/topics.tsv` (a TAB between key and name),
-commit it as yourself, then `claude-topic restart <key>`. The name is read at process start, so
-nothing changes until the restart.
+Use `claude-topic rename <key> "<New Name>"`. It changes the registry row, commits it, writes the new
+title into the conversation, then forks: same history, NEW sessionId and NEW link. The app only shows
+a new name on a new session (measured in the reference deployment: a restart with another
+`--remote-control` name, or a `/rename` run from outside, changes only the local name).
 
-## Removing — human-confirm with the owner first
+Costs: the link changes, the old entry leaves the app's list, and a question pending in the session
+is lost, so check it is not waiting first. A stopped topic is refused: start it, then rename.
 
-`remove` is destructive and is **not** something to do on your own initiative. Show `claude-topic
-status <key>` first, then wait for the owner's explicit go-ahead in session.
+A rename made in the Claude app also works and survives restart and `/clear`; `list --json` shows it
+as `app_name`. It does not change the registry name.
 
-It unregisters the row, clears the stored sessionId and disables the unit. The transcript stays on
-disk, but nothing resumes it any more — practically, the conversation is gone. Prefer `stop` when the
-intent is "not now": it disables the topic and keeps it resumable.
+## Removing and archiving — human-confirm with the owner first
+
+`remove` and `archive` are destructive and are **not** something to do on your own initiative. Show
+`claude-topic status <key>` first, then wait for the owner's explicit go-ahead in session.
+
+`remove` unregisters the row, clears the stored sessionId and disables the unit. The transcript stays
+on disk only until Claude Code's own cleanup deletes it (conversations idle past `cleanupPeriodDays`,
+default 30), and nothing resumes it meanwhile. `archive` first copies the conversation to
+`~/.config/agent/archive/<date>-<key>-<sid8>/`, which nothing cleans, then removes the topic; use it
+when the conversation may be wanted again. Bringing one back goes through the privileged agent
+(`manage-agents`). Prefer `stop` when the intent is "not now": it disables the topic and keeps it
+resumable.
 
 ## When a topic is active but the app says the session cannot be found
 
@@ -177,5 +196,6 @@ actually opens; `git status` in your brain repo is clean afterwards.
 
 - Use the `manage-agents` skill (privileged agent only) for the full agent lifecycle and cross-agent
   topic work.
-- `deploy/topics.tsv` in your own repo is the versioned registry (the wrapper writes it; do not edit
-  it except to rename); `~/.config/agent/topics.state` holds the unversioned `key→sessionId` state.
+- `deploy/topics.tsv` in your own repo is the versioned registry (the wrapper writes it, `rename`
+  included; do not edit it by hand); `~/.config/agent/topics.state` holds the unversioned
+  `key→sessionId` state.

@@ -289,9 +289,23 @@ Usage (systemd-managed topics — no tmux):
                                            units this process cannot otherwise see. Refuses a
                                            user outside the roster, and any dormant agent.
   $PROG new <key> "<Display Name>"  register + start a new topic under systemd
+  $PROG new "<Display Name>"        same, with the key derived from the name (key-for)
+  $PROG key-for "<Display Name>"    print the key 'new' would derive: lowercase ASCII, dashes,
+                                           at most 40 chars, -2/-3… if registered, running or
+                                           holding a stored sessionId. Changes nothing.
+  $PROG rename <key> "<Display Name>"
+                                    change the name, in the registry AND in the Claude app:
+                                           commits the registry, then forks (same history,
+                                           NEW sessionId, bridge and URL). Restarts the
+                                           process; refuses a stopped topic.
   $PROG restart <key>               systemctl restart (resumes the same sessionId)
   $PROG stop <key>                  stop + disable the topic's service (survives as state)
-  $PROG remove <key>                unregister the topic for good (registry + state + unit)
+  $PROG remove <key>                unregister the topic for good (registry + state + unit); its conversation
+                                    is deleted by Claude Code after ~30 days idle.
+                                    stop and remove name any process the stop could not end
+                                    (e.g. another user's): the unit stays listed until it exits
+  $PROG archive <key>               copy its conversation to ~/.config/agent/archive/, then
+                                    remove it; the copy is never cleaned up
   $PROG status <key> [--porcelain]  service state + stored/live/derived sessionId.
                                     --porcelain prints tab-separated field<TAB>value lines
                                     for machines, including a computed 'drift' verdict
@@ -332,6 +346,15 @@ require_safe_value() {  # require_safe_value <label> <value>
   case "$2" in
     -*) die "$1 '$2' begins with '-' — refusing (would be parsed by claude as a flag, not as its value)" ;;
   esac
+}
+require_display_name() {  # require_display_name <name> — what may go into a registry row
+  [ -n "$1" ] || die "empty display name"
+  case "$1" in *$'\t'*) die "display name may not contain a tab (the registry is TSV)" ;; esac
+  # Newline/CR would write a SECOND row into the TSV (row injection: the injected line can be a
+  # perfectly valid key+name that later tooling trusts). The registry is line-oriented; the name
+  # must stay one line.
+  case "$1" in *$'\n'*|*$'\r'*) die "display name may not contain a newline" ;; esac
+  require_safe_value "display name" "$1"
 }
 require_uuid() {  # require_uuid <label> <value>
   [[ "$2" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]] \
@@ -488,6 +511,50 @@ require_known_key() {
   Known topics: $(all_keys | paste -sd' ' - || true)"
 }
 
+# --- processes a stop left behind ---------------------------------------------
+# A stop kills only what this user's systemd manager may signal. A process of ANOTHER user started
+# inside the topic (e.g. an unprivileged build user's dev server via `sudo -u <user> … setsid nohup
+# … &`) survives it and keeps the unit loaded on a non-empty cgroup, so a dashboard keeps listing a
+# topic that `remove` had called "Gone for good" (ghost-topic incident 2026-12-07 in the reference
+# deployment, on a removed topic; its journal showed the same three times before). stop and remove
+# now SAY so; they never kill anything and never change their exit code. CT_CGROUP_ROOT exists only for tests/claude-topic-leftovers.test.sh.
+CGROUP_ROOT="${CT_CGROUP_ROOT:-/sys/fs/cgroup}"
+CG_BEFORE=unread   # set by `archive`, which stops the unit before it reaches cmd_remove
+# The unit's ControlGroup, read BEFORE the stop (systemd empties it once the unit is gone).
+# Prints a /path, "" when systemd holds no cgroup for the unit, or "?" when it cannot be trusted.
+unit_cgroup() {  # unit_cgroup <key>
+  local cg
+  cg="$(systemctl --user show -p ControlGroup --value "$(svc "$1")" 2>/dev/null)" || { echo '?'; return 0; }
+  case "$cg" in
+    "")                       echo "" ;;
+    *$'\n'*|*..*)             echo '?' ;;
+    /*)                       printf '%s\n' "$cg" ;;
+    *)                        echo '?' ;;
+  esac
+}
+# After the stop. Prints nothing and returns 0 when nothing is left; otherwise prints ONE summary
+# line on stdout (a dashboard may drop stderr on success) and the ps details on stderr, returns 1.
+report_leftovers() {  # report_leftovers <key> <cgroup read before the stop>
+  local key="$1" cg="$2" dir pids n users
+  local unsure="note: could not check whether '$key' left processes behind — if it is still listed, look at 'systemctl --user status $(svc "$key")'"
+  [ "$cg" != '?' ] || { echo "$unsure"; return 1; }
+  [ -n "$cg" ] || return 0
+  dir="$CGROUP_ROOT$cg"
+  [ -d "$dir" ] || return 0
+  if ! pids="$(find "$dir" -name cgroup.procs -type f -exec cat {} + 2>/dev/null)"; then
+    [ -d "$dir" ] || return 0               # it went away while we looked: clean
+    echo "$unsure"; return 1
+  fi
+  pids="$(printf '%s\n' "$pids" | grep -E '^[0-9]+$' | sort -un || true)"
+  [ -n "$pids" ] || return 0
+  n="$(printf '%s\n' "$pids" | wc -l)"
+  pids="$(printf '%s\n' "$pids" | paste -sd, -)"
+  users="$(ps -o user= -p "$pids" 2>/dev/null | sort -u | paste -sd, - || true)"
+  echo "note: $n process(es) (user ${users:-?}, pids $pids) still hold $(svc "$key") — it stays listed until they exit; stop them as their owner."
+  ps -o pid,user,etime,args -p "$pids" >&2 2>/dev/null || true
+  return 1
+}
+
 # --- commands ----------------------------------------------------------------
 cmd_list() {
   require_systemd
@@ -518,8 +585,19 @@ cmd_list_json() {
   # `claude agents --json` needs no TTY; give it a bounded time so a hung CLI cannot hang the
   # caller. Its failure is data (see header), not an exit.
   agents="$(timeout 20 claude agents --json 2>/dev/null || true)"
-  AGENTS_JSON="$agents" python3 - "$tmp" <<'PY'
+  AGENTS_JSON="$agents" SESS_DIR="$SESS_DIR" python3 - "$tmp" <<'PY'
 import json, os, re, sys
+def app_name(pid):
+    # A rename made in the Claude app is recorded in the live session file as nameSource "user",
+    # and it survives restart and /clear (verified 2026-12-02); the registry name is only used to
+    # launch a NEW conversation. So the name the owner sees in the app is this one, when present.
+    # "derived" names (<agent>-50) are the CLI's own invention and are never shown.
+    try:
+        d = json.load(open(os.path.join(os.environ["SESS_DIR"], "%d.json" % pid)))
+    except (OSError, ValueError, KeyError):
+        return None
+    n = d.get("name")
+    return n if d.get("nameSource") == "user" and isinstance(n, str) and n.strip() else None
 recs = {}
 key = None
 for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
@@ -542,7 +620,9 @@ for a in agents:
     unit_key = None
     if isinstance(pid, int):
         try:
-            cg = open("/proc/%d/cgroup" % pid).read()
+            # CT_PROC_ROOT exists only for tests/claude-topic-name.test.sh (systemd refuses a transient
+            # unit named after the claude-topic@ template). Whoever sets it misleads only their own list.
+            cg = open(os.environ.get("CT_PROC_ROOT", "/proc") + "/%d/cgroup" % pid).read()
             m = re.search(r"claude-topic@([A-Za-z0-9._-]+)\.service", cg)
             if m: unit_key = m.group(1)
         except OSError:
@@ -556,7 +636,8 @@ for a in agents:
              "waiting_for": a.get("waitingFor")}
     if unit_key and unit_key in recs:
         recs[unit_key].update({"status": entry["status"], "waiting_for": entry["waiting_for"],
-                               "pid": pid, "agents_name": entry["name"]})
+                               "pid": pid, "agents_name": entry["name"],
+                               "app_name": app_name(pid)})
     else:
         other.append(entry)
 out = {"topics": [recs[k] for k in sorted(recs)], "other_sessions": other}
@@ -780,6 +861,49 @@ cmd_fork() {
   fi
 }
 
+# Rename a topic so the NEW name shows in the Claude app. Only a new Remote Control bridge takes a
+# new title: tested 2026-12-02 on throwaway topics, a restart with a different `--remote-control`
+# name, a `custom-title` + `agent-name` pair appended to the transcript, and `claude -p --resume
+# <id> "/rename X"` (which writes exactly that pair) all changed the LOCAL name and left the app
+# title as it was. `fork` with the registry row changed first did change it, and the old entry left
+# the app's recent list. So rename = registry row + commit + fork: same history, new sessionId,
+# new bridge, new URL. Like any fork it restarts the process, so a question pending in the session
+# is lost; a dashboard calling this should say so first. The new title is also written into the
+# conversation before the fork (see below), because a fork carries the old one with it.
+# A stopped topic is refused rather than started: `fork` restarts (hence starts) the unit, and a
+# rename that silently brings a stopped topic back is the wrong surprise.
+cmd_rename() {  # rename <key> "<Display Name>"
+  local key="$1" name="$2" old src
+  require_valid_key "$key"; require_systemd; require_registry; require_known_key "$key"
+  require_display_name "$name"
+  old="$(reg_name "$key")"
+  if [ "$old" = "$name" ]; then echo "'$key' is already named \"$name\" — nothing changed"; return 0; fi
+  [ "$(svc_state "$key")" = active ] || \
+    die "'$key' is not running — start it first ('$PROG restart $key'), then rename it"
+  # fork's own preconditions, checked BEFORE the registry changes, so a refusal leaves no trace.
+  src="$(sid_to_abandon "$key")"
+  [ -n "$src" ] || die "'$key' has no conversation to carry over — nothing to rename"
+  require_uuid "source sessionId" "$src"
+  transcript_exists "$src" || die "sessionId $src for '$key' has no transcript on disk — refusing to rename"
+  tsv_upsert "$REG" "$key" "$name"
+  reg_commit rename "$key"
+  err "note: renamed '$key' from \"${old:-<none>}\" to \"$name\" in ${REG##*/}; forking so the app shows it"
+  # A fork copies the transcript, and with it any title set earlier by /rename or in the app: on
+  # 2026-12-02 a fork launched as "... Four" came up locally named "... Three", the older title. So
+  # write the new title INTO the conversation too, with the documented `/rename` (also available
+  # with -p), before forking: title and launch name then agree, whichever of the two the app uses.
+  # The process is stopped first (two writers on one transcript can lose messages, vendor docs)
+  # and the sessionId pinned, so fork resumes exactly the conversation that was just retitled.
+  save_sid "$key" "$src"
+  systemctl --user stop "$(svc "$key")" || die "systemctl stop failed for $(svc "$key") — registry renamed; run '$PROG fork $key' to finish"
+  if ! ( cd "$HOME_DIR" && timeout 120 claude -p --resume "$src" "/rename $name" </dev/null >/dev/null 2>&1 ); then
+    err "warning: could not write the new title into $src — forking anyway; if the app keeps an older title, rename it there"
+  fi
+  # Subshell: cmd_fork dies on failure, and the registry has already changed — say what to run.
+  ( cmd_fork "$key" ) || die "'$key' is renamed in ${REG##*/} but the fork failed — the app still shows \"$old\". Run '$PROG fork $key' to finish."
+  echo "renamed '$key' to \"$name\""
+}
+
 # Rotate every enabled topic. Until 2026-09-12 this was what claude-topic-rotate-on-boot.service
 # ran at every boot; that unit is gone (decision 2026-09-12: topics plain-resume at boot, and on a
 # current runtime they reconnect to their bridge with history). This stays as the blunt manual tool
@@ -927,16 +1051,29 @@ cmd_rotate_all() {
   [ "$failed" -eq 0 ]
 }
 
+# The owner names a topic; they should not also have to invent a key (2026-12-02). The key is
+# derived, never asked for: accents folded (NFKD, so "Città" is "citta", not "citt-"), anything
+# outside [a-z0-9] collapsed to one dash, trimmed, capped at 40. A key that is registered, has a
+# unit, OR still has a sessionId in topics.state is skipped: `new` on a key with a stored
+# sessionId RESUMES that old conversation, which is never what a fresh name means.
+derive_key() {  # derive_key "<Display Name>" -> prints a valid, unused key
+  local base k n=2
+  base="$(printf '%s' "$1" | python3 -c '
+import sys, unicodedata, re
+s = unicodedata.normalize("NFKD", sys.stdin.read())
+s = "".join(c for c in s if not unicodedata.combining(c)).lower()
+s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")[:40].rstrip("-")
+print(s)')"
+  [ -n "$base" ] || die "cannot derive a key from '$1' — name it with letters or digits, or give the key: $PROG new <key> \"<Display Name>\""
+  k="$base"
+  while known_key "$k" || [ -n "$(state_sid "$k")" ]; do k="$base-$n"; n=$((n + 1)); done
+  printf '%s\n' "$k"
+}
+
 cmd_new() {
   local key="$1" name="$2" existing sid
   require_valid_key "$key"; require_systemd
-  [ -n "$name" ] || die "empty display name"
-  case "$name" in *$'\t'*) die "display name may not contain a tab (the registry is TSV)" ;; esac
-  # Newline/CR would write a SECOND row into the TSV (row injection: the injected line can be a
-  # perfectly valid key+name that later tooling trusts). The registry is line-oriented; the name
-  # must stay one line.
-  case "$name" in *$'\n'*|*$'\r'*) die "display name may not contain a newline" ;; esac
-  require_safe_value "display name" "$name"
+  require_display_name "$name"
   [ -n "$AGENT_REPO" ] || die "no agent repo found under $HOME_DIR/github/<org> (expected kb-agent-<role>-<name>/)"
   existing="$(reg_name "$key")"
   [ -z "$existing" ] || [ "$existing" = "$name" ] || \
@@ -1081,10 +1218,12 @@ cmd_stop() {
   if [ -n "$sid" ] && [ "$sid" != "$(state_sid "$key")" ]; then
     save_sid "$key" "$sid"; err "note: recorded live sessionId $sid before stopping"
   fi
+  local cg; cg="$(unit_cgroup "$key")"
   systemctl --user disable --now "$(svc "$key")" >/dev/null 2>&1 || \
     die "failed to stop/disable $(svc "$key") — journalctl --user -u $(svc "$key") -n 50"
   local kept; kept="$(state_sid "$key")"
   echo "stopped and disabled '$key' — it will NOT return at boot; '$PROG restart $key' resumes sessionId ${kept:-<none>}"
+  report_leftovers "$key" "$cg" || true
 }
 
 # Fully forget a topic: unregister from topics.tsv + clear its saved sessionId + disable the unit.
@@ -1105,11 +1244,57 @@ cmd_remove() {
       || die "could not append to $ROTATED — refusing to remove '$key' with no record of $gone"
     err "note: recorded $gone for '$key' in $ROTATED before removing — its transcript stays on disk"
   fi
+  local cg="$CG_BEFORE" left
+  [ "$cg" != unread ] || cg="$(unit_cgroup "$key")"
   systemctl --user disable --now "$(svc "$key")" >/dev/null 2>&1 || true
   systemctl --user reset-failed "$(svc "$key")" >/dev/null 2>&1 || true
   reg_del "$key"; del_sid "$key"
   reg_commit remove "$key"
-  echo "removed '$key' — unregistered from ${REG##*/}, cleared state, unit disabled. Gone for good."
+  if left="$(report_leftovers "$key" "$cg")"; then
+    echo "removed '$key' — unregistered from ${REG##*/}, cleared state, unit disabled. Gone for good."
+  else
+    echo "removed '$key' — unregistered from ${REG##*/}, cleared state, unit disabled."
+    printf '%s\n' "$left"
+  fi
+}
+
+# Archive a topic: keep its conversation where Claude Code's own cleanup never looks, then remove
+# the topic exactly as `remove` does. Why (2026-12-02): Claude Code deletes conversations
+# idle past `cleanupPeriodDays` (default 30) when it starts, so after `remove` a conversation lasts
+# about a month. The archive is $STATE_DIR/archive/<date>-<key>-<sid8>/: the transcript, its
+# sub-folder when there is one, and topic.tsv (key, name, session, project folder, date).
+# Restoring is by hand: copy <sid>.jsonl (and <sid>/) back into $PROJ_DIR/<project>/, then
+# register a topic on that sessionId. Every check that can refuse runs before anything stops.
+cmd_archive() {
+  local key="$1" sid f proj dest
+  require_valid_key "$key"; require_systemd
+  reg_has "$key" || unit_known "$key" || die "unknown topic '$key' — nothing to archive.
+  Known topics: $(all_keys | paste -sd' ' - || true)"
+  sid="$(sid_to_abandon "$key")"
+  [ -n "$sid" ] || die "'$key' has no conversation recorded — nothing to archive; use '$PROG remove $key'"
+  require_uuid "sessionId" "$sid"
+  f=""
+  for f in "$PROJ_DIR"/*/"$sid".jsonl; do [ -e "$f" ] && break; f=""; done
+  [ -n "$f" ] || die "no transcript on disk for $sid — nothing to archive; use '$PROG remove $key'"
+  proj="$(basename "$(dirname "$f")")"
+  dest="$STATE_DIR/archive/$(date +%F)-$key-${sid:0:8}"
+  [ -e "$dest" ] && die "$dest already exists — refusing to overwrite an archive"
+  ( umask 077; mkdir -p "$STATE_DIR/archive" && mkdir "$dest" ) 2>/dev/null || die "could not create $dest — '$key' unchanged"
+  # Stop first, so the copy is of a transcript nothing is writing to.
+  CG_BEFORE="$(unit_cgroup "$key")"
+  systemctl --user stop "$(svc "$key")" 2>/dev/null || true
+  local why=""
+  cp -p "$f" "$dest/" || why="could not copy $f"
+  if [ -z "$why" ] && [ -d "${f%.jsonl}" ]; then cp -pR "${f%.jsonl}" "$dest/" || why="could not copy ${f%.jsonl}/"; fi
+  if [ -z "$why" ]; then cmp -s "$f" "$dest/$sid.jsonl" || why="the copy of $sid differs from the original"; fi
+  if [ -z "$why" ]; then
+    printf 'key\t%s\nname\t%s\nsession\t%s\nproject\t%s\narchived\t%s\n' \
+      "$key" "$(reg_name "$key")" "$sid" "$proj" "$(date -Is)" > "$dest/topic.tsv" || why="could not write $dest/topic.tsv"
+  fi
+  [ -z "$why" ] || die "$why — '$key' is stopped but NOT removed; '$PROG restart $key' brings it back"
+  err "note: conversation $sid of '$key' archived in $dest"
+  cmd_remove "$key"
+  echo "archived '$key' — its conversation is kept in $dest"
 }
 
 cmd_remember() {
@@ -1211,10 +1396,17 @@ main() {
     fork)             [ $# -ge 1 ] || { usage; exit 2; }; cmd_fork "$1" ;;
     rotate-all)       cmd_rotate_all "$@" ;;
     status)           [ $# -ge 1 ] || { usage; exit 2; }; cmd_status "$@" ;;
-    new)              [ $# -ge 2 ] || { usage; exit 2; }; cmd_new "$1" "$2" ;;
+    new)              case $# in
+                        1) local _k; _k="$(derive_key "$1")" || exit 1; cmd_new "$_k" "$1" ;;
+                        2) cmd_new "$1" "$2" ;;
+                        *) usage; exit 2 ;;
+                      esac ;;
+    key-for)          [ $# -eq 1 ] || { usage; exit 2; }; derive_key "$1" ;;
+    rename)           [ $# -eq 2 ] || { usage; exit 2; }; cmd_rename "$1" "$2" ;;
     restart)          [ $# -ge 1 ] || { usage; exit 2; }; cmd_restart "$@" ;;
     stop)             [ $# -ge 1 ] || { usage; exit 2; }; cmd_stop "$1" ;;
     remove)           [ $# -ge 1 ] || { usage; exit 2; }; cmd_remove "$1" ;;
+    archive)          [ $# -eq 1 ] || { usage; exit 2; }; cmd_archive "$1" ;;
     remember)         [ $# -ge 1 ] || { usage; exit 2; }; cmd_remember "$1" ;;
     run)              [ $# -ge 1 ] || { usage; exit 2; }; cmd_run "$1" ;;
     help|-h|--help)   usage ;;

@@ -16,7 +16,7 @@ high-signal facts are distilled from it into here. See `shared/policies/memory-p
 | File | Purpose |
 |---|---|
 | `distilled-memory.md` | **Standing decisions and closed questions** — what `auto/` structurally cannot hold: the things a fresh session would otherwise re-litigate. Hand-curated. Not loaded automatically; nothing but `CLAUDE.md` is. |
-| `auto/` | **Machine-owned.** A nightly `memory-mirror` rsyncs the runtime's own auto-memory here and commits it, so the fast tier survives a re-provision. **Do not hand-edit** — your edits are overwritten by the next mirror. Edit the runtime's memory instead. |
+| `auto/` | **Machine-owned.** A nightly `memory-mirror` rsyncs the runtime's own auto-memory here and commits it, so the fast tier survives a re-provision. **Do not hand-edit** — your edits are overwritten by the next mirror. Edit the runtime's memory instead. It has the store's own layout: top-level memories, one folder per product or context (`<topic>/index.md` listing its memories, one level only), and `archive/` for retired episodic memories, which is not loaded. The rules are in `shared/policies/memory-policy.md` ("Episodic memories close themselves", "The index lists topics, not memories"). |
 
 The two tiers answer different questions: `auto/` is *what the runtime happened to record*, complete
 but unranked; `distilled-memory.md` is *what you decided is worth carrying*, ranked but only as fresh

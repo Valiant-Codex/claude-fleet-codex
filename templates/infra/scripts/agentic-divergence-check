@@ -120,6 +120,8 @@ DORMANT_FILE="${DORMANT_FILE-/usr/local/share/agentic/fleet-dormant}"
 if [ -n "${DORMANT_AGENTS+x}" ]; then
   :
 elif [ -n "$DORMANT_FILE" ] && [ -f "$DORMANT_FILE" ]; then
+  # `|| true`: grep exits 1 on no matches, and an EMPTY fleet-dormant legitimately means nobody is
+  # dormant. A MISSING file is the not-clean case and drifts in the else branch below.
   DORMANT_AGENTS="$(grep -vE '^\s*(#|$)' "$DORMANT_FILE" 2>/dev/null | tr -d ' \t\r' | tr '\n' ' ' || true)"
 else
   DORMANT_AGENTS=""
@@ -189,7 +191,7 @@ try:
     import yaml
 except ImportError:
     sys.stderr.write("PyYAML missing\n"); sys.exit(2)
-ALLOWED={'skill','decision','policy','memory','tool-registry','template','reference','directory-readme','working-doc'}
+ALLOWED={'skill','decision','policy','memory','tool-registry','template','reference','directory-readme','working-doc','routine'}
 R,N=sys.argv[1],sys.argv[2]; bad=0
 try:
     walked=False
@@ -758,6 +760,8 @@ for u in $ALL_AGENTS; do
   base="$(getent passwd "$u" | cut -d: -f6)/github"
   # >1 candidate is ambiguous, and `head -1` would silently pick one — see memory-mirror for why
   # guessing here is not safe. claude-topic refuses in the same situation; so do we.
+  # Zero candidates is handled a few lines down: it drifts with "no brain repo found". Empty here is
+  # a real answer, not a failure to look.
   mapfile -t _brains < <(ls -d "$base"/*/kb-agent-*-"$u" 2>/dev/null)
   if [ "${#_brains[@]}" -gt 1 ]; then
     drift "$u: multiple candidate brain repos under $base (${_brains[*]}) — refusing to guess which is real; rename or remove the stale one"
@@ -824,6 +828,7 @@ else
 # agent's ~/github/<org>/ (clean, pushed, not behind); a clone OUTSIDE that tree is audited by
 # nothing at all. Assert that the root of trust is one of the repos this checker actually vets.
 _infra_audited=0
+# An empty ALL_AGENTS leaves _infra_audited at 0, which drifts just below: it fails closed.
 for _u in $ALL_AGENTS; do
   getent passwd "$_u" >/dev/null || continue
   case "$INFRA_DIR/" in "$(getent passwd "$_u" | cut -d: -f6)"/github/*) _infra_audited=1; break;; esac

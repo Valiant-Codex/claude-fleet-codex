@@ -164,6 +164,14 @@ Mutations (`new`/`remove`/`restart`) run the same way, one agent at a time. Two 
 - **The wrapper commits `topics.tsv` as that agent**, using that agent's own token — which is exactly
   the `fleet-brain-change` principle, already satisfied. Do not commit into their repo as yourself.
 
+**Archive vs remove.** `remove` keeps the conversation only until Claude Code's own cleanup deletes it
+(conversations idle past `cleanupPeriodDays`, default 30). `archive <key>` first copies it to that
+agent's `~/.config/agent/archive/<date>-<key>-<sid8>/`, with a `topic.tsv` naming key, name, session
+and project folder. **Restoring is yours, by hand** (not rehearsed in the reference deployment): copy
+`<sid>.jsonl` (and `<sid>/`) back into `~/.claude/projects/<project>/` if it is gone;
+`claude-topic new "<name>"`; stop that unit; set its line in `~/.config/agent/topics.state` to
+`<key><TAB><sid>`; `restart <key>`; check with `status <key>` that it resumed `<sid>`.
+
 **Never restart, stop or remove your own currently-running topic from inside itself** — the process
 executing the command is the one being killed. Check with
 `sed -n 's|.*/claude-topic@\([^/]*\)\.service.*|\1|p' /proc/self/cgroup` first.

@@ -128,7 +128,8 @@ The console in the reference deployment performs no fleet logic of its own. Ever
 | It wants to | It runs | As |
 |---|---|---|
 | list topics with live status | `claude-topic list --json` | each agent |
-| topic lifecycle | `claude-topic new / restart / stop / rotate / remove` | that agent |
+| topic lifecycle | `claude-topic new / restart / stop / rotate / rename / remove / archive` | that agent |
+| routines (optional) | `claude-routine list / show --json`; `approve <agent> <name> <sha256>`, `enable / disable / run-now / delete` | root (the last five are root-only) |
 | force a brain sync | `systemctl start kb-sync.service` | root |
 | force a memory mirror | `systemctl start memory-mirror@<agent>.service` | root |
 | check for drift | your divergence check | root |
@@ -136,8 +137,17 @@ The console in the reference deployment performs no fleet logic of its own. Ever
 
 `claude-topic list --json` ([`templates/infra/bin/claude-topic`](../templates/infra/bin/claude-topic))
 exists for this: it joins the wrapper's own view of the topics to the live session status the
-runtime reports, and publishes both ids a caller needs. It is useful without any console — a status
-script can read it too.
+runtime reports, and publishes both ids a caller needs, plus `app_name` when the owner renamed the
+session in the app. It is useful without any console — a status script can read it too. `rename`
+forks (new link) and drops a question pending in the session, and `stop`/`remove` print a note when a
+process outlived the stop: a console should show that output rather than a bare success.
+
+`claude-routine` ([`templates/infra/bin/claude-routine`](../templates/infra/bin/claude-routine)) is
+the second CLI a console can wrap, built the same way: every verb prints JSON, and `show --json`
+carries the current text, its sha256 and the approved text, so the console can show the diff and pass
+back the exact hash it displayed — `approve` refuses if the file changed in between. The approving
+verbs are root-only by construction; the console is a front end for them, not their gate
+([`runtime.md`](runtime.md#routines)).
 
 Three things this discipline buys:
 
@@ -223,8 +233,9 @@ The same reasoning as [`app-layer.md`](app-layer.md), plus two of its own:
   "no extra always-on gateway to keep patched" in the README. A console is a thing *you* may choose
   to add on top, with your eyes open. It is not part of the minimal surface this framework describes.
 
-What does cross the line is the framework-level piece: `claude-topic list --json`, in the template,
-useful to anything that wants machine-readable fleet state.
+What does cross the line is the framework-level piece: `claude-topic list --json` and
+`claude-routine`'s JSON verbs, in the template, useful to anything that wants machine-readable fleet
+state.
 
 ## Related
 

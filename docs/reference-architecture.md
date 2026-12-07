@@ -41,7 +41,8 @@ the foundations are" — a reminder that the privilege is a liability to handle,
   `provision-agent`. Installed by Durin.
 - **Config model** — the three tiers exactly as in [`config-model.md`](config-model.md): Git is the
   portable truth, `kb-sync` refreshes inert data every 15 min, and Durin's `provision-agent` is the
-  only thing that installs executables/settings — the security boundary.
+  only thing that installs executables/settings — the security boundary. The one exception is a
+  routine's timer, written by root's `claude-routine enable` and running only approved bytes.
 
 ## The application layer, as used
 

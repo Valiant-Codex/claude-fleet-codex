@@ -53,7 +53,7 @@ holds the body. There is no archive directory: a parallel tree is a second place
 
 Skills every agent needs live **once** in `kb-agent-shared/skills/<name>/` and are symlinked into each
 agent (`ln -s ../shared/skills/<name> skills/<name>`): one canonical copy, propagated by the sync timer,
-discovered through the whole-dir symlink. Six ship with the framework — each one kept because it
+discovered through the whole-dir symlink. Seven ship with the framework — each one kept because it
 proved useful in the reference deployment, not because it seemed like a good idea:
 
 - **`skillify`** — the executable companion to `policies/skills-policy.md`: how to author, update, and
@@ -81,8 +81,12 @@ proved useful in the reference deployment, not because it seemed like a good ide
   The capability exists the moment the wrapper is installed; what this skill adds is the knowledge that
   it does, and the judgement around it — that the wrapper has **no self-guard** (stopping the topic you
   are running in kills the process executing the command, so check `/proc/self/cgroup` first), that
-  `remove` is a human-confirm gate while `stop` is usually what was meant, and that every new topic is
-  a permanently-on session someone pays for continuously.
+  `remove` and `archive` are human-confirm gates while `stop` is usually what was meant, and that every
+  new topic is a permanently-on session someone pays for continuously.
+- **`agent-routine`** — how an agent writes, changes and removes *its own* scheduled headless runs
+  (`routines/<name>.md` in its brain). **Requires the root-owned `claude-routine` CLI** from
+  `templates/infra`; skip the skill in a fleet without it. The agent writes definitions and reads runs;
+  only root approves, enables, runs and deletes — see [`runtime.md`](runtime.md#routines).
 
 ## The guardrail
 

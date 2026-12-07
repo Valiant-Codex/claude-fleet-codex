@@ -31,8 +31,10 @@ You cannot do these for yourself; verify them, don't assume them:
    to read this file.
 7. **Runtime deps present:** `git`, `gh` (the GitHub CLI — required by the token wiring and by
    `provision-agent`'s auth check), `rsync` (used nightly by `memory-mirror`) and `python3`
-   (`claude-topic` uses it to read session IDs). None of these can be assumed present on a minimal
-   cloud image: `sudo apt install -y git gh rsync python3 python3-yaml`. Plus **Node** in `~/.local/node` if any
+   (`claude-topic` uses it to read session IDs), with `python3-yaml` (the divergence check parses
+   frontmatter with it; the optional `claude-routine` will not run without it). None of these can be
+   assumed present on a minimal cloud image: `sudo apt install -y git gh rsync python3 python3-yaml`.
+   Add `jq` only if you run the fixture tests in `infra/tests/`. Plus **Node** in `~/.local/node` if any
    MCP server runs via `npx`.
 
 Quick self-check:
@@ -90,9 +92,11 @@ cp -r "$AC/templates/kb-agent-template/." ./<BRAIN>
 ```
 
 > **The brain repo name is a hard requirement, not an example.** It must be
-> `kb-agent-<ROLE>-<AGENT>` where `<AGENT>` is exactly the Unix user. All three host scripts discover
-> the brain by that shape (`kb-agent-*-<user>`); with any other name the monitor, the divergence check
-> and `memory-mirror` all go blind on that agent — **silently**.
+> `kb-agent-<ROLE>-<AGENT>` where `<AGENT>` is exactly the Unix user. Every host script that looks for
+> an agent's brain finds it by that shape (`kb-agent-*-<user>`): the monitor, the divergence check,
+> `memory-mirror`, `claude-topic`, and `claude-routine` if installed. With any other name none of them
+> works for that agent — the monitor and the divergence check report it, `memory-mirror` fails, the two
+> CLIs refuse.
 
 Now **replace the placeholders** (`<ORG>`, `<AGENT>`, `<ROLE>`, `<VPS_HOST>`, `<TZ>`, `<OWNER>`) with
 real values in the copied files, and fill in — these three are what make an agent useful from its first
@@ -136,6 +140,9 @@ does not happen). The per-agent **memory-mirror** timers are the one gated excep
 push unattended, so `provision-agent` enables each agent's own with an explicit disclosure (step 5),
 and `--enable-writers` exists for re-installing an existing fleet in one go.
 This also creates `/etc/agentic-monitor.env` from the example. You'll set the real secret in step 6.
+It also installs the root-owned `claude-routine` CLI, which schedules nothing: a routine runs only once
+root approves and enables it, and only for an agent whose `deploy/claude-settings.json` has an empty
+`allow` list — the template's is not ([`docs/runtime.md`](docs/runtime.md#routines)).
 
 ## 5. Provision yourself onto the box
 

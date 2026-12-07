@@ -10,6 +10,8 @@ the Claude Fleet Codex docs (`secrets.md`)).
 | Path | What it is |
 |---|---|
 | `bin/claude-topic` | The control surface for an agent's Remote-Control sessions. Installed **root-owned** at `/usr/local/bin/claude-topic`; drives the systemd units below. See the Claude Fleet Codex docs (`runtime.md`). |
+| `bin/claude-topic-session-hook` | SessionStart hook, installed **root-owned**: records the sessionId the runtime mints on startup/resume/`/clear`/compaction into `topics.state`, so the next restart resumes the right conversation. Registered per agent in `deploy/claude-settings.json`. |
+| `bin/claude-routine` | Scheduled headless Claude Code routines, one per agent (`routines/<name>.md` in the agent's brain). Installed **root-owned** by `install-host-services`, with its state under `/var/lib/claude-routines`; installing it schedules nothing. A routine runs only in the exact version the owner approved (`sudo claude-routine show … --json`, then `approve <agent> <name> <sha256>`, then `enable`) — the approval flow is in the script's header, and needs no dashboard. Requires `python3-yaml`. A failed run is a failed `routine-<agent>-<name>.service`, which `agentic-monitor` reports. |
 | `systemd/claude-topic@.service` | Per-agent **user** unit that supervises one `claude --remote-control` session (survives crash + reboot, no tmux). |
 | `systemd/kb-sync.{service,timer}` | Host timer that fast-forwards every agent's git clones every 15 min (Tier-2: inert data only). |
 | `systemd/agentic-monitor.{service,timer,env.example}` | Host timer (~5 min) — health check + dead-man's-switch heartbeat to healthchecks.io. See the Claude Fleet Codex docs (`monitoring.md`). |
@@ -19,8 +21,9 @@ the Claude Fleet Codex docs (`secrets.md`)).
 | `scripts/install-host-services` | Installs **and enables** the host timers above, and derives `installed.manifest` from what it installs. Run once per box. |
 | `scripts/provision-agent` | Tier-3: brings one agent fully up from git + its restored secret (incl. roster registration + its memory-mirror timer). The single bring-up / recovery path. |
 | `scripts/kb-sync`, `scripts/agentic-monitor`, `scripts/agentic-divergence-check`, `scripts/memory-mirror` | The scripts the timers run. |
+| `scripts/failopen-lint` | Mechanical fail-open lint for the shell scripts here: flags `\|\| true`, `2>/dev/null` feeding a result and loops over a variable unless a nearby comment says why empty is clean. `python3 scripts/failopen-lint <script>`; it reports, it does not gate. |
 | `fleet-agents` | The fleet roster — single source of truth for which agents the host scripts cover; maintained by `provision-agent`. |
-| `tests/*.test.sh` | Fixture tests for `memory-mirror` (reachability and count across topic folders and `archive/`) and `claude-topic-session-hook` (the `/clear` case). Each failing case is shown to fire. Run with `bash tests/<name>.test.sh`; exit 0 = all pass. |
+| `tests/*.test.sh` | Fixture tests: `memory-mirror` (reachability and count across topic folders and `archive/`), `claude-topic-session-hook` (the `/clear` case), `claude-topic` (`new`/`key-for` name-derived keys and `list --json` `app_name`, `rename`, `archive`, and the leftover-process report of `stop`/`remove`) and `claude-routine` (definition validation, approve/exec/judging, units, and the 2026-11-26 security-pass cases). Each failing case is shown to fire. Run with `bash tests/<name>.test.sh`; exit 0 = all pass. Needs `git`, `jq`, `python3-yaml` and `systemd-analyze`; no root. |
 
 ## Bring-up order (on a fresh box)
 
@@ -45,6 +48,7 @@ so the scripts themselves need no editing; the literal `<ORG>` strings are in co
 ## Why root-owned wrapper + explicit provisioning
 
 The wrapper is the one thing every agent *executes*, so it is installed root-owned and is **only**
-ever written by the explicit Tier-3 `provision-agent` step — never by the 15-minute auto-sync. That
+ever written by an explicit Tier-3 step (`provision-agent` or `install-host-services`) — never by
+the 15-minute auto-sync. That
 split (git = portable source of truth; provisioning = apply + security boundary; kb-sync = refresh
 inert data only) is the core of the model. Read the Claude Fleet Codex docs (`config-model.md`).

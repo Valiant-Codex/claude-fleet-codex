@@ -39,7 +39,8 @@ Design + rationale: the Claude Fleet Codex docs (`monitoring.md`). This is the o
 1. Read the Telegram body. On a `/fail` it names what broke, e.g. `containers:foo`, `disk:92%`,
    `topics-down[cos-agent]:ops`, `kb-sync:stale(50m)`, `failed-units:bar.service`.
 2. If it's a **missed heartbeat** (no body / "went down"), the box, Docker, network, or the monitor
-   itself is down — inspect the host directly (Cockpit on `:9090` as a generic option, SSH via Tailscale).
+   itself is down — inspect the host directly (SSH over your private network; the provider's console
+   if the network is down).
 3. Fix the cause; the next clean cycle pings success and healthchecks clears automatically.
 
 ## Common ops

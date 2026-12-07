@@ -1,0 +1,1121 @@
+#!/usr/bin/python3 -I
+# claude-routine — scheduled headless Claude Code routines, one per agent Unix user.
+#
+# Root-owned at /usr/local/bin/claude-routine (canonical source: <ORG>/infra bin/claude-routine),
+# installed by install-host-services. Installing it schedules nothing.
+#
+# A routine is `routines/<name>.md` in the agent's own brain repo clone. It runs only in the
+# exact version the owner approved: the approval (a root-owned copy of the approved bytes) lives
+# under $CR_STATE/approved/, outside git and outside anything an agent can write. A definition that
+# kb-sync later changes is "changed" and does not run until it is approved again.
+#
+# Approving needs no front end. Every verb prints JSON, so a dashboard can drive it, but the owner
+# can do the same from a root shell:
+#     sudo claude-routine show <agent> <name> --json   # read .text, note .sha256
+#     sudo claude-routine approve <agent> <name> <sha256>
+#     sudo claude-routine enable <agent> <name>        # writes and starts the timer
+#     sudo claude-routine disable <agent> <name>       # off; `delete` also drops approval and runs
+# `approve` refuses unless the file still hashes to the value given, so what runs is exactly what
+# was read. The agent writes definitions (`claude-routine new <agent> <name>`, as the agent) and
+# can never approve one: approve/enable/run-now/disable/delete are root-only. An enabled routine
+# is an unattended writer, so treat `enable` as a human-confirm step, whoever types it.
+#
+# Definition: YAML frontmatter, then the prompt. Required keys: type (routine), title,
+# description, schedule (a systemd OnCalendar expression), model, tools (built-in tool names; Bash
+# and PowerShell are never allowed), mcp_tools (exact mcp__<server>__<tool> names, no wildcards),
+# max_turns, max_budget_usd, timeout_minutes. Optional: tags, status, timestamp, add_dirs. A run
+# fails unless the session's tools match the declaration, every declared MCP server is connected,
+# no undeclared tool was called, and the reply ends with `ROUTINE-STATUS: ok`. Records and logs of
+# the last 30 runs are kept under $CR_STATE/runs/<agent>/<name>/ (`show`, `log`).
+#
+# Requires python3-yaml and systemd-analyze on the host. "security pass 2026-11-26, Fn" below names
+# the finding that tests/claude-routine-hardening.test.sh reproduces as case Fn.
+#
+# Contract this file guards:
+#   - Definitions are agent-writable, so everything in them is untrusted. They are parsed with
+#     yaml.safe_load, validated against a closed schema (an unknown key is an error, not ignored),
+#     and every value that reaches a command line is pattern-checked first. A value starting with
+#     '-' would otherwise be parsed by claude or systemd-analyze as a different flag.
+#   - This verb runs as root for list/show/approve/enable. Reads inside agent homes never follow a
+#     symlink: the routines/ directory must resolve inside the agent's home and be a real
+#     directory, and each file is opened O_NOFOLLOW and must be a regular file of bounded size.
+#   - "Root" for the root-only verbs means "owner of $CR_STATE" — root in production; the test
+#     suite's own uid under tests. The real gate is the state dir's permissions; the uid check
+#     only turns an EACCES into a clear refusal.
+import hashlib
+import json
+import os
+import pwd
+import re
+import stat
+import subprocess
+import sys
+import unicodedata
+
+import yaml
+
+
+
+def setting(key, default):
+    """Test overrides (CR_*) are ignored when running as root: a kept environment must never
+    redirect a root verb (security pass 2026-11-26, F7)."""
+    return default if os.geteuid() == 0 else os.environ.get(key, default)
+
+
+HOME_ROOT = setting('CR_HOME_ROOT', '/home')
+STATE = setting('CR_STATE', '/var/lib/claude-routines')
+ROSTER = setting('CR_ROSTER', '/usr/local/share/agentic/fleet-agents')
+DORMANT = setting('CR_DORMANT', '/usr/local/share/agentic/fleet-dormant')
+UNIT_DIR = setting('CR_UNIT_DIR', '/etc/systemd/system')
+SYSTEMD_ANALYZE = setting('CR_SYSTEMD_ANALYZE', '/usr/bin/systemd-analyze')
+SYSTEMCTL = setting('CR_SYSTEMCTL', '/usr/bin/systemctl')
+SELF = '/usr/local/bin/claude-routine'
+
+NAME_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
+AGENT_RE = re.compile(r'^[a-z][a-z0-9-]{0,31}$')
+MODEL_RE = re.compile(r'^[a-z0-9][a-z0-9.-]{0,63}(\[1m\])?$')
+BUILTIN_RE = re.compile(r'^[A-Z][A-Za-z]{1,39}$')
+MCP_TOOL_RE = re.compile(r'^mcp__[A-Za-z0-9_-]{1,64}__[A-Za-z0-9_-]{1,64}$')
+NEVER_TOOLS = {'Bash', 'PowerShell'}  # a routine never gets a shell.
+MAX_DEF_BYTES = 64 * 1024
+
+REQUIRED = {'type', 'title', 'description', 'schedule', 'model', 'tools', 'mcp_tools',
+            'max_turns', 'max_budget_usd', 'timeout_minutes'}
+OPTIONAL = {'tags', 'status', 'timestamp', 'add_dirs'}
+
+
+class Refused(Exception):
+    pass
+
+
+class NoAliasLoader(yaml.SafeLoader):
+    """safe_load without anchors and aliases: a recursive alias crashed the verb and a 600-byte
+    alias bomb cost root 300 MB (security pass 2026-11-26, F2). A definition never needs them."""
+
+    def compose_node(self, parent, index):
+        if self.check_event(yaml.AliasEvent) or getattr(self.peek_event(), 'anchor', None):
+            raise yaml.YAMLError('YAML anchors and aliases are not allowed')
+        return super().compose_node(parent, index)
+
+
+def die(msg, code=1):
+    print(f'claude-routine: {msg}', file=sys.stderr)
+    sys.exit(code)
+
+
+# --- roster and repo discovery -----------------------------------------------------------------
+
+def read_list(path):
+    try:
+        with open(path) as f:
+            return [l.strip() for l in f if l.strip() and not l.lstrip().startswith('#')]
+    except FileNotFoundError:
+        return []
+
+
+def roster():
+    agents = []
+    for a in read_list(ROSTER):
+        if AGENT_RE.match(a) and a not in agents:
+            agents.append(a)
+    return agents
+
+
+def dormant():
+    return set(read_list(DORMANT))
+
+
+def agent_home(agent):
+    return os.path.join(HOME_ROOT, agent)
+
+
+def agent_repo(agent):
+    """The agent's own brain repo clone: exactly one ~/github/<org>/kb-agent-<role>-<agent>
+    across every org dir, or Refused."""
+    base = os.path.join(agent_home(agent), 'github')
+    try:
+        orgs = sorted(os.listdir(base))
+    except (FileNotFoundError, NotADirectoryError):
+        raise Refused(f'no agent repo under {base}')
+    except PermissionError:
+        raise Refused(f'cannot read {base}')
+    cands = []
+    for org in orgs:
+        try:
+            names = sorted(os.listdir(os.path.join(base, org)))
+        except (NotADirectoryError, FileNotFoundError):
+            continue  # a plain file under ~/github is not an org dir
+        except PermissionError:
+            raise Refused(f'cannot read {os.path.join(base, org)}')
+        cands += [os.path.join(org, n) for n in names if n.startswith('kb-agent-')
+                  and n.endswith('-' + agent) and n.count('-') >= 3]
+    if len(cands) > 1:
+        raise Refused(f'multiple candidate agent repos for {agent} ({", ".join(cands)}) — refusing to guess')
+    if not cands:
+        raise Refused(f'no agent repo <org>/kb-agent-<role>-{agent} under {base}')
+    return os.path.join(base, cands[0])
+
+
+def routines_dir(agent):
+    """The agent's routines/ dir, or None if absent. Raises Refused when unsafe or ambiguous."""
+    d = os.path.join(agent_repo(agent), 'routines')
+    try:
+        st = os.lstat(d)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        raise Refused(f'{d} is not a real directory')
+    home_real = os.path.realpath(agent_home(agent))
+    if not os.path.realpath(d).startswith(home_real + os.sep):
+        raise Refused(f'{d} resolves outside {home_real}')
+    return d
+
+
+def read_definition_bytes(d, name):
+    """Bytes of routines/<name>.md, never through a symlink."""
+    if not NAME_RE.match(name):
+        raise Refused(f'invalid routine name {name!r}')
+    dfd = os.open(d, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fd = os.open(name + '.md', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+        except FileNotFoundError:
+            raise
+        except OSError as e:
+            raise Refused(f'{name}.md: not a regular file ({e.strerror})')
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                raise Refused(f'{name}.md: not a regular file')
+            if st.st_size > MAX_DEF_BYTES:
+                raise Refused(f'{name}.md: larger than {MAX_DEF_BYTES} bytes')
+            data = b''
+            while len(data) <= MAX_DEF_BYTES:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                data += chunk
+            if len(data) > MAX_DEF_BYTES:
+                raise Refused(f'{name}.md: larger than {MAX_DEF_BYTES} bytes')
+            return data
+        finally:
+            os.close(fd)
+    finally:
+        os.close(dfd)
+
+
+# --- parsing and validation ---------------------------------------------------------------------
+
+def jsonable(v):
+    if isinstance(v, dict):
+        return {str(k): jsonable(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [jsonable(x) for x in v]
+    if isinstance(v, (str, int, float, bool)) or v is None:
+        return v
+    return str(v)
+
+
+def valid_calendar(expr):
+    if not isinstance(expr, str) or not expr.strip() or expr.lstrip().startswith('-') or '\n' in expr or '\0' in expr:
+        return False
+    try:
+        r = subprocess.run([SYSTEMD_ANALYZE, 'calendar', expr], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
+def str_list(v, key):
+    if not isinstance(v, list) or not all(isinstance(x, str) for x in v):
+        raise Refused(f'{key} must be a list of strings')
+    return v
+
+
+def parse_definition(data):
+    """Return the validated definition dict, or raise Refused with the reason."""
+    try:
+        text = data.decode('utf-8')
+    except UnicodeDecodeError:
+        raise Refused('not UTF-8')
+    for ch in text:
+        cat = unicodedata.category(ch)
+        if cat in ('Cf', 'Co', 'Cs', 'Cn') or (cat == 'Cc' and ch not in '\n\t'):
+            raise Refused(f'invisible or control character U+{ord(ch):04X} (security pass 2026-11-26, F6)')
+    m = re.match(r'\A---\n(.*?)\n---\n(.*)\Z', text, re.S)
+    if not m:
+        raise Refused('no frontmatter (expected a --- block at the top)')
+    try:
+        fm = yaml.load(m.group(1), Loader=NoAliasLoader)
+    except yaml.YAMLError as e:
+        raise Refused(f'frontmatter is not valid YAML: {str(e).splitlines()[0]}')
+    except (RecursionError, ValueError, TypeError, MemoryError):
+        raise Refused('frontmatter could not be parsed')
+    if not isinstance(fm, dict):
+        raise Refused('frontmatter is not a mapping')
+    keys = {str(k) for k in fm}
+    unknown = keys - REQUIRED - OPTIONAL
+    if unknown:
+        raise Refused(f'unknown keys: {", ".join(sorted(unknown))}')
+    missing = REQUIRED - keys
+    if missing:
+        raise Refused(f'missing keys: {", ".join(sorted(missing))}')
+    if fm['type'] != 'routine':
+        raise Refused('type must be routine')
+    for k in ('title', 'description'):
+        if not isinstance(fm[k], str) or not fm[k].strip():
+            raise Refused(f'{k} must be a non-empty string')
+    if not valid_calendar(fm['schedule']):
+        raise Refused('schedule is not a systemd calendar expression (systemd-analyze calendar)')
+    if not isinstance(fm['model'], str) or not MODEL_RE.match(fm['model']):
+        raise Refused('model is not a model id')
+    tools = str_list(fm['tools'], 'tools')
+    for x in tools:
+        if x in NEVER_TOOLS:
+            raise Refused(f'{x} is never allowed in a routine')
+        if not BUILTIN_RE.match(x):
+            raise Refused(f'tools: {x!r} is not a built-in tool name')
+    mcp = str_list(fm['mcp_tools'], 'mcp_tools')
+    for x in mcp:
+        if not MCP_TOOL_RE.match(x):
+            raise Refused(f'mcp_tools: {x!r} is not an exact MCP tool name (mcp__<server>__<tool>, no wildcards)')
+    if len(set(tools)) != len(tools) or len(set(mcp)) != len(mcp):
+        raise Refused('duplicate tool names')
+    dirs = str_list(fm.get('add_dirs', []) or [], 'add_dirs')
+    for x in dirs:
+        if not x.startswith('/') or '/../' in x + '/' or '\n' in x:
+            raise Refused(f'add_dirs: {x!r} must be an absolute path without ..')
+
+    def num(k, lo, hi, integer):
+        v = fm[k]
+        if isinstance(v, bool) or not isinstance(v, (int,) if integer else (int, float)):
+            raise Refused(f'{k} must be a {"whole " if integer else ""}number')
+        if not (lo <= v <= hi):
+            raise Refused(f'{k} must be between {lo} and {hi}')
+        return v
+
+    num('max_turns', 1, 200, True)
+    num('max_budget_usd', 0.01, 20, False)
+    num('timeout_minutes', 1, 180, True)
+    if 'tags' in fm:
+        str_list(fm['tags'], 'tags')
+    if 'status' in fm and fm['status'] not in ('active', 'draft', 'superseded', 'archived'):
+        raise Refused('status must be active, draft, superseded or archived')
+    if 'timestamp' in fm:
+        import datetime
+        if not isinstance(fm['timestamp'], (str, datetime.date)):
+            raise Refused('timestamp must be a date or a string')
+    prompt = m.group(2).strip()
+    if not prompt:
+        raise Refused('the prompt (the body after the frontmatter) is empty')
+    out = jsonable({k: fm[k] for k in fm})
+    out['add_dirs'] = dirs
+    out['prompt'] = prompt
+    return out
+
+
+def check_for_agent(agent, d):
+    """Rules that need the agent: add_dirs may not be the home, contain it, or reach a
+    dot-directory in it (~/.claude, ~/.local, ~/.ssh ...): a routine with Write there could plant
+    code the agent's interactive session runs later (security pass 2026-11-26, F8)."""
+    home = os.path.normpath(agent_home(agent))
+    for x in d['add_dirs']:
+        n = os.path.normpath(x)
+        if n == home or home.startswith(n.rstrip('/') + '/') or n == '/':
+            raise Refused(f'add_dirs: {x} covers the home directory of {agent}')
+        if n.startswith(home + '/') and n[len(home) + 1:].split('/')[0].startswith('.'):
+            raise Refused(f'add_dirs: {x} is inside a dot-directory of {agent}')
+    return d
+
+
+# --- state ---------------------------------------------------------------------------------------
+
+def approved_path(agent, name):
+    return os.path.join(STATE, 'approved', agent, name + '.md')
+
+
+def approved_bytes(agent, name):
+    try:
+        with open(approved_path(agent, name), 'rb') as f:
+            return f.read(MAX_DEF_BYTES + 1)
+    except FileNotFoundError:
+        return None
+
+
+def unit_name(agent, name):
+    return f'routine-{agent}-{name}'
+
+
+def is_enabled(agent, name):
+    return os.path.exists(os.path.join(UNIT_DIR, unit_name(agent, name) + '.timer'))
+
+
+def systemctl(*args, check=True):
+    r = subprocess.run([SYSTEMCTL, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                       timeout=60)
+    if check and r.returncode != 0:
+        raise Refused(f'systemctl {" ".join(args)} failed: {r.stderr.strip()[:300]}')
+    return r.stdout.strip()
+
+
+def next_run(agent, name):
+    if not is_enabled(agent, name):
+        return None
+    try:
+        v = systemctl('show', '-p', 'NextElapseUSecRealtime', '--value', unit_name(agent, name) + '.timer',
+                      check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return v or None
+
+
+def describe(agent, d, name, want_text=False):
+    r = {'name': name, 'path': os.path.join(d, name + '.md'), 'state': None, 'error': None,
+         'definition': None, 'sha256': None, 'approved_sha256': None,
+         'enabled': is_enabled(agent, name), 'next_run': next_run(agent, name),
+         'last_run': read_last_run(agent, name)}
+    try:
+        ab = approved_bytes(agent, name)
+    except OSError:
+        ab = None
+    if ab is not None:
+        r['approved_sha256'] = hashlib.sha256(ab).hexdigest()
+    try:
+        data = read_definition_bytes(d, name)
+        r['sha256'] = hashlib.sha256(data).hexdigest()
+        if want_text:
+            r['text'] = data.decode('utf-8', 'replace')
+        r['definition'] = check_for_agent(agent, parse_definition(data))
+    except Refused as e:
+        r['state'], r['error'], r['definition'] = 'unreadable', str(e), None
+        return r
+    except FileNotFoundError:
+        raise
+    except Exception:  # a hostile file must never take the whole list down
+        r['state'], r['error'], r['definition'] = 'unreadable', 'could not be parsed', None
+        return r
+    if r['approved_sha256'] is None:
+        r['state'] = 'draft'
+    elif r['approved_sha256'] != r['sha256']:
+        r['state'] = 'changed'
+    else:
+        r['state'] = 'enabled' if r['enabled'] else 'approved'
+    return r
+
+
+def list_agent(agent, dorm):
+    out = {'agent': agent, 'dormant': agent in dorm, 'repo_routines': None, 'error': None, 'routines': []}
+    try:
+        d = routines_dir(agent)
+    except Refused as e:
+        out['error'] = str(e)
+        return out
+    if d is None:
+        return out
+    out['repo_routines'] = d
+    try:
+        entries = sorted(os.listdir(d))
+    except OSError as e:
+        out['error'] = f'cannot list {d}: {e.strerror}'
+        return out
+    for fn in entries:
+        if not fn.endswith('.md') or fn.lower() == 'readme.md':
+            continue
+        name = fn[:-3]
+        if not NAME_RE.match(name):
+            out['routines'].append({'name': name, 'path': os.path.join(d, fn), 'state': 'unreadable',
+                                    'error': 'file name must be lowercase letters, digits and dashes',
+                                    'definition': None, 'sha256': None, 'approved_sha256': None,
+                                    'enabled': False, 'next_run': None, 'last_run': None})
+            continue
+        out['routines'].append(describe(agent, d, name))
+    return out
+
+
+def need_agent(agent):
+    if not AGENT_RE.match(agent or '') or agent not in roster():
+        die(f'unknown agent {agent!r} (not in {ROSTER})')
+
+
+def need_name(name):
+    if not NAME_RE.match(name or ''):
+        die(f'invalid routine name {name!r}')
+
+
+# --- verbs ---------------------------------------------------------------------------------------
+
+def cmd_list(args):
+    if args != ['--json']:
+        die('usage: claude-routine list --json')
+    dorm = dormant()
+    print(json.dumps({'agents': [list_agent(a, dorm) for a in roster()]}, allow_nan=False))
+
+
+def cmd_show(args):
+    if len(args) != 3 or args[2] != '--json':
+        die('usage: claude-routine show <agent> <name> --json')
+    agent, name = args[0], args[1]
+    need_agent(agent)
+    need_name(name)
+    try:
+        d = routines_dir(agent)
+    except Refused as e:
+        die(str(e))
+    if d is None or not os.path.lexists(os.path.join(d, name + '.md')):
+        die(f'no routine {name} for {agent}')
+    r = describe(agent, d, name, want_text=True)
+    r.setdefault('text', None)
+    ab = approved_bytes(agent, name)
+    r['approved_text'] = ab.decode('utf-8', 'replace') if ab is not None else None
+    r['runs'] = read_runs(agent, name)
+    r['agent'] = agent
+    print(json.dumps(r, allow_nan=False))
+
+
+LOG_TAIL = 64 * 1024
+
+
+def cmd_log(args):
+    """The last 64 KiB of one run's stream-json log."""
+    if len(args) != 3:
+        die('usage: claude-routine log <agent> <name> <run_id>')
+    agent, name, rid = args
+    need_agent(agent)
+    need_name(name)
+    if not RUN_ID_RE.match(rid):
+        die('invalid run id')
+    dfd = open_runs_dir(agent, name)
+    if dfd is None:
+        die(f'no runs directory for {agent}/{name}')
+    try:
+        fd = os.open(rid + '.log', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+    except OSError as e:
+        die(f'no log for run {rid} ({e.strerror})')
+    finally:
+        os.close(dfd)
+    with os.fdopen(fd, 'rb') as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            die('not a regular file')
+        size = os.fstat(f.fileno()).st_size
+        f.seek(max(0, size - LOG_TAIL))
+        sys.stdout.buffer.write(f.read(LOG_TAIL))
+
+
+def state_owner_uid():
+    try:
+        return os.stat(STATE).st_uid
+    except FileNotFoundError:
+        die(f'state dir {STATE} does not exist (install-host-services creates it)')
+
+
+def need_root():
+    if os.geteuid() != state_owner_uid():
+        die('this verb is root-only')
+
+
+def agent_gid(agent):
+    try:
+        return pwd.getpwnam(agent).pw_gid
+    except KeyError:
+        return -1
+
+
+def cmd_approve(args):
+    """Store the exact approved bytes, root-owned, when the hash matches."""
+    if len(args) != 3:
+        die('usage: claude-routine approve <agent> <name> <sha256>')
+    agent, name, want = args
+    need_root()
+    need_agent(agent)
+    need_name(name)
+    if not re.match(r'^[0-9a-f]{64}$', want):
+        die('the hash must be 64 lowercase hex characters')
+    try:
+        d = routines_dir(agent)
+        if d is None:
+            raise Refused(f'no routines/ directory for {agent}')
+        data = read_definition_bytes(d, name)
+        parse_definition(data)
+    except FileNotFoundError:
+        die(f'no routine {name} for {agent}')
+    except Refused as e:
+        die(f'not approved: {e}')
+    got = hashlib.sha256(data).hexdigest()
+    if got != want:
+        die(f'not approved: the file changed (now {got}), re-read it before approving')
+    adir = os.path.join(STATE, 'approved', agent)
+    os.makedirs(adir, mode=0o750, exist_ok=True)
+    if os.geteuid() == 0:
+        os.chown(adir, 0, agent_gid(agent))
+    os.chmod(adir, 0o750)
+    tmp = os.path.join(adir, f'.{name}.{os.getpid()}.tmp')
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o640)
+    with os.fdopen(fd, 'wb') as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    if os.geteuid() == 0:
+        os.chown(tmp, 0, agent_gid(agent))  # the unit runs as the agent and must read it
+    os.rename(tmp, approved_path(agent, name))
+    if is_enabled(agent, name):
+        try:
+            write_units(agent, name, parse_definition(data), timer=True)
+            systemctl('daemon-reload')
+            systemctl('restart', unit_name(agent, name) + '.timer')
+        except Refused as e:
+            die(f'approved, but the timer was not updated: {e}')
+    print(json.dumps({'agent': agent, 'name': name, 'approved_sha256': got}))
+
+
+# --- exec ---------------------------------------------------------------------------------------
+
+STATUS_INSTRUCTION = (
+    '\n\n---\nWhen you have finished, end your reply with exactly one final line: '
+    '`ROUTINE-STATUS: ok` if everything above was done, or `ROUTINE-STATUS: failed` if anything was '
+    'not. Nothing may follow that line.\n')
+KEEP_RUNS = 30
+
+
+def server_key(server_name):
+    """claude.ai Notion -> claude_ai_Notion: the form MCP tool names carry."""
+    return re.sub(r'[^A-Za-z0-9_-]', '_', server_name)
+
+
+def safe_tool(name):
+    if isinstance(name, str) and (MCP_TOOL_RE.match(name) or BUILTIN_RE.match(name)):
+        return name
+    return 'unrecognised tool'
+
+
+def judge(lines, d, timed_out, exit_code):
+    """Return (status, reason). Every reason is made here; no model text enters it."""
+    if timed_out:
+        return 'failed', 'timed out'
+    init = result = None
+    events = []
+    for l in lines:
+        try:
+            e = json.loads(l)
+        except (ValueError, TypeError, RecursionError):
+            continue
+        if not isinstance(e, dict):
+            continue
+        events.append(e)
+        if e.get('type') == 'system' and e.get('subtype') == 'init' and init is None:
+            init = e
+        elif e.get('type') == 'result':
+            result = e
+    if result is None:
+        return 'failed', 'no result event'
+    if init is None or not isinstance(init.get('tools'), list):
+        return 'failed', 'no init event'
+    tools = [x for x in init['tools'] if isinstance(x, str)]
+    if {x for x in tools if not x.startswith('mcp__')} != set(d['tools']):
+        return 'failed', 'built-in tools differ from the declaration'
+    servers = {}
+    for s in init.get('mcp_servers') or []:
+        if isinstance(s, dict) and isinstance(s.get('name'), str):
+            servers[server_key(s['name'])] = s.get('status')
+    for t in d['mcp_tools']:
+        key = t.split('__')[1]
+        if servers.get(key) != 'connected':
+            return 'failed', f'MCP server not connected: {key}'
+    for t in d['mcp_tools']:
+        if t not in tools:
+            return 'failed', f'declared MCP tool missing: {t}'
+    declared = set(d['tools']) | set(d['mcp_tools'])
+    for e in events:
+        if e.get('type') != 'assistant':
+            continue
+        msg = e.get('message')
+        for c in (msg.get('content') if isinstance(msg, dict) and isinstance(msg.get('content'), list) else []):
+            if isinstance(c, dict) and c.get('type') == 'tool_use' and c.get('name') not in declared:
+                return 'failed', f'used an undeclared tool: {safe_tool(c.get("name"))}'
+    denials = result.get('permission_denials') or []
+    if denials:
+        names = sorted({safe_tool(x.get('tool_name') if isinstance(x, dict) else None) for x in denials})
+        return 'failed', 'permission denied: ' + ', '.join(names)
+    subtype = result.get('subtype')
+    subtype = subtype if isinstance(subtype, str) and re.match(r'^[a-z_]{1,40}$', subtype) else 'unknown'
+    if result.get('is_error') is not False or subtype != 'success':
+        return 'failed', f'result is an error ({subtype})'
+    text = result.get('result') if isinstance(result.get('result'), str) else ''
+    body = text.rstrip().splitlines()
+    final = body[-1].strip() if body else ''
+    if final == 'ROUTINE-STATUS: failed':
+        return 'failed', 'routine reported failure'
+    if final != 'ROUTINE-STATUS: ok':
+        return 'failed', 'no ROUTINE-STATUS: ok line at the end'
+    if exit_code != 0:
+        return 'failed', f'claude exited {exit_code}'
+    return 'ok', None
+
+
+def runs_dir(agent, name):
+    return os.path.join(STATE, 'runs', agent, name)
+
+
+def now_id():
+    import datetime
+    return datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%S.%fZ')
+
+
+def iso_now():
+    import datetime
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+
+
+def write_record(agent, name, rec):
+    rd = runs_dir(agent, name)
+    os.makedirs(rd, mode=0o700, exist_ok=True)
+    os.chmod(rd, 0o700)
+    tmp = os.path.join(rd, f'.{rec["run_id"]}.tmp')
+    with open(tmp, 'w') as f:
+        json.dump(rec, f)
+    os.rename(tmp, os.path.join(rd, rec['run_id'] + '.json'))
+    ids = sorted(fn[:-5] for fn in os.listdir(rd) if fn.endswith('.json'))
+    for old in ids[:-KEEP_RUNS]:
+        for ext in ('.json', '.log', '.err'):
+            try:
+                os.unlink(os.path.join(rd, old + ext))
+            except FileNotFoundError:
+                pass
+
+
+RUN_ID_RE = re.compile(r'^[0-9]{8}T[0-9]{6}\.[0-9]{6}Z$')
+RUN_FIELDS = ('run_id', 'status', 'reason', 'started', 'ended', 'cost_usd', 'turns', 'session_id',
+              'denied_tools', 'exit_code', 'sha256')
+
+
+def open_runs_dir(agent, name):
+    """An fd on runs/<agent>/<name>, never through a symlink, owned by the agent (or by the state
+    dir's owner under tests); None when absent or unsafe. Root reads records only through this
+    (security pass 2026-11-26, F3: a symlinked name dir served another routine's records and logs)."""
+    try:
+        top = os.open(os.path.join(STATE, 'runs'), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    try:
+        a = os.open(agent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=top)
+    except OSError:
+        os.close(top)
+        return None
+    os.close(top)
+    try:
+        n = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=a)
+    except OSError:
+        return None
+    finally:
+        os.close(a)
+    try:
+        want = pwd.getpwnam(agent).pw_uid
+    except KeyError:
+        want = state_owner_uid()
+    if os.fstat(n).st_uid not in (want, state_owner_uid()):
+        os.close(n)
+        return None
+    return n
+
+
+def read_runs(agent, name, limit=KEEP_RUNS):
+    """Newest first. Records are written by the run itself, as the agent: what they say is the
+    agent's report, not a root observation."""
+    dfd = open_runs_dir(agent, name)
+    if dfd is None:
+        return []
+    out = []
+    try:
+        ids = sorted((fn[:-5] for fn in os.listdir(dfd) if fn.endswith('.json') and RUN_ID_RE.match(fn[:-5])),
+                     reverse=True)
+        for rid in ids:
+            if len(out) >= limit:
+                break
+            try:
+                fd = os.open(rid + '.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dfd)
+                with os.fdopen(fd) as f:
+                    if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                        continue
+                    r = json.loads(f.read(64 * 1024))
+            except (OSError, ValueError, RecursionError):
+                continue
+            if isinstance(r, dict):
+                out.append({k: jsonable_safe(r.get(k)) for k in RUN_FIELDS})
+    finally:
+        os.close(dfd)
+    return out
+
+
+def jsonable_safe(v):
+    """A record field as plain JSON: NaN/inf become None, nesting is cut."""
+    if isinstance(v, float) and (v != v or v in (float('inf'), float('-inf'))):
+        return None
+    if isinstance(v, (str, int, bool)) or v is None or isinstance(v, float):
+        return v
+    if isinstance(v, list):
+        return [x for x in v if isinstance(x, str)][:50]
+    return None
+
+
+def read_last_run(agent, name):
+    runs = read_runs(agent, name, limit=1)
+    return {k: runs[0][k] for k in ('run_id', 'status', 'reason', 'started', 'ended', 'cost_usd')} if runs else None
+
+
+def cmd_exec(args):
+    import shutil
+    import signal
+    import tempfile
+    if len(args) != 2:
+        die('usage: claude-routine exec <agent> <name>')
+    agent, name = args
+    need_agent(agent)
+    need_name(name)
+    if pwd.getpwuid(os.geteuid()).pw_name != agent:
+        die(f'exec runs only as {agent}')
+    rec = {'run_id': now_id(), 'agent': agent, 'name': name, 'started': iso_now(), 'ended': None,
+           'status': 'not_run', 'reason': None, 'sha256': None, 'cost_usd': None, 'turns': None,
+           'session_id': None, 'denied_tools': [], 'log': None, 'exit_code': None}
+
+    def stop(reason):
+        rec['reason'], rec['ended'] = reason, iso_now()
+        write_record(agent, name, rec)
+        print(f'claude-routine: not run: {reason}', file=sys.stderr)
+        sys.exit(3)
+
+    if agent in dormant():
+        stop('agent is dormant')
+    try:
+        d_dir = routines_dir(agent)
+        if d_dir is None:
+            raise Refused('no routines/ directory')
+        data = read_definition_bytes(d_dir, name)
+        d = check_for_agent(agent, parse_definition(data))
+    except (Refused, FileNotFoundError):
+        stop('definition missing or unreadable')
+    except Exception:
+        stop('definition missing or unreadable')
+    rec['sha256'] = hashlib.sha256(data).hexdigest()
+    try:
+        ab = approved_bytes(agent, name)
+    except OSError:
+        stop('approval unreadable')
+    if ab is None:
+        stop('not approved')
+    if hashlib.sha256(ab).hexdigest() != rec['sha256']:
+        stop('changed since approval')
+
+    # User settings load (the claude.ai connectors need them), so anything in them that would widen
+    # an approved run makes it refuse instead (security pass 2026-11-26, F1). Hooks are disabled per run.
+    home = agent_home(agent)
+    sp = os.path.join(home, '.claude', 'settings.json')
+    if os.path.lexists(sp):
+        try:
+            with open(sp) as f:
+                us = json.load(f)
+            perms = us.get('permissions') or {} if isinstance(us, dict) else None
+            if not isinstance(perms, dict):
+                raise ValueError
+        except (OSError, ValueError, AttributeError):
+            stop('user settings unreadable')
+        if perms.get('allow') or perms.get('additionalDirectories'):
+            stop('user settings grant extra permissions (permissions.allow or additionalDirectories)')
+    if os.path.lexists(os.path.join(home, '.claude', 'CLAUDE.md')):
+        stop('a user CLAUDE.md would add instructions to the approved prompt')
+    claude = os.environ.get('CR_CLAUDE') or os.path.join(home, '.local', 'bin', 'claude')
+    argv = [claude, '-p', '--output-format', 'stream-json', '--verbose',
+            '--permission-mode', 'dontAsk', '--setting-sources', 'user',
+            '--settings', '{"disableAllHooks":true}',
+            '--tools', ','.join(d['tools']),
+            '--max-turns', str(d['max_turns']), '--max-budget-usd', str(d['max_budget_usd']),
+            '--model', d['model']]
+    if d['mcp_tools']:
+        argv += ['--allowedTools', ','.join(d['mcp_tools'])]
+    for x in d['add_dirs']:
+        argv += ['--add-dir', x]
+    timeout = int(os.environ.get('CR_TIMEOUT_SECONDS') or d['timeout_minutes'] * 60)
+
+    rd = runs_dir(agent, name)
+    os.makedirs(rd, mode=0o700, exist_ok=True)
+    os.chmod(rd, 0o700)
+    wroot = os.path.join(STATE, 'work', agent)
+    os.makedirs(wroot, mode=0o700, exist_ok=True)
+    work = tempfile.mkdtemp(prefix=name + '-', dir=wroot)
+    log = os.path.join(rd, rec['run_id'] + '.log')
+    rec['log'] = log
+    env = dict(os.environ)
+    env['CLAUDE_CODE_DISABLE_AUTO_MEMORY'] = '1'
+    timed_out = False
+    try:
+        with open(log, 'wb') as out, open(os.path.join(rd, rec['run_id'] + '.err'), 'wb') as err:
+            p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=out, stderr=err, cwd=work,
+                                 env=env, start_new_session=True)
+            try:
+                p.stdin.write((d['prompt'] + STATUS_INSTRUCTION).encode())
+                p.stdin.close()
+            except BrokenPipeError:
+                pass
+            try:
+                p.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+                for sig, grace in ((signal.SIGTERM, 10), (signal.SIGKILL, 10)):
+                    try:
+                        os.killpg(p.pid, sig)
+                    except ProcessLookupError:
+                        break
+                    try:
+                        p.wait(timeout=grace)
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+        rec['exit_code'] = p.returncode
+    except OSError as e:
+        rec['status'], rec['reason'], rec['ended'] = 'failed', f'could not start claude ({e.strerror})', iso_now()
+        write_record(agent, name, rec)
+        shutil.rmtree(work, ignore_errors=True)
+        sys.exit(1)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    with open(log, 'rb') as f:
+        lines = f.read().decode('utf-8', 'replace').splitlines()
+    status, reason = judge(lines, d, timed_out, rec['exit_code'])
+    for l in lines:
+        try:
+            e = json.loads(l)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get('type') == 'result':
+            cost, turns, sid = e.get('total_cost_usd'), e.get('num_turns'), e.get('session_id')
+            rec['cost_usd'] = cost if isinstance(cost, (int, float)) and not isinstance(cost, bool) else None
+            rec['turns'] = turns if isinstance(turns, int) and not isinstance(turns, bool) else None
+            rec['session_id'] = sid if isinstance(sid, str) and re.match(r'^[0-9a-f-]{36}$', sid) else None
+            rec['denied_tools'] = sorted({safe_tool(x.get('tool_name') if isinstance(x, dict) else None)
+                                          for x in (e.get('permission_denials') or [])})
+    rec['status'], rec['reason'], rec['ended'] = status, reason, iso_now()
+    write_record(agent, name, rec)
+    if status != 'ok':
+        print(f'claude-routine: {agent}/{name} failed: {reason}', file=sys.stderr)
+        sys.exit(1)
+
+
+# --- units --------------------------------------------------------------------------------------
+
+def write_unit_file(path, text):
+    tmp = path + f'.{os.getpid()}.tmp'
+    with open(tmp, 'w') as f:
+        f.write(text)
+    os.chmod(tmp, 0o644)
+    os.rename(tmp, path)
+
+
+def write_units(agent, name, d, timer):
+    u = unit_name(agent, name)
+    home = pwd.getpwnam(agent).pw_dir if agent_gid(agent) != -1 else agent_home(agent)
+    write_unit_file(os.path.join(UNIT_DIR, u + '.service'), f"""# Written by claude-routine. Do not edit: approve or enable rewrites it.
+[Unit]
+Description=Routine {agent}/{name} (claude-routine)
+
+[Service]
+Type=oneshot
+User={agent}
+ExecStart={SELF} exec {agent} {name}
+TimeoutStartSec={d['timeout_minutes'] + 3}min
+Environment=PATH={home}/.local/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory={os.path.join(STATE, 'work', agent)}
+NoNewPrivileges=yes
+PrivateTmp=yes
+""")
+    if timer:
+        write_unit_file(os.path.join(UNIT_DIR, u + '.timer'), f"""# Written by claude-routine. Off: claude-routine disable {agent} {name}
+[Unit]
+Description=Schedule of routine {agent}/{name}
+
+[Timer]
+OnCalendar={d['schedule']}
+Persistent=true
+Unit={u}.service
+
+[Install]
+WantedBy=timers.target
+""")
+
+
+def agent_dirs(agent):
+    gid = agent_gid(agent)
+    uid = pwd.getpwnam(agent).pw_uid if gid != -1 else -1
+    for sub in ('runs', 'work'):
+        p = os.path.join(STATE, sub, agent)
+        os.makedirs(p, mode=0o700, exist_ok=True)
+        if os.geteuid() == 0 and uid != -1:
+            os.chown(p, uid, gid)
+        os.chmod(p, 0o700)
+
+
+def runnable(agent, name):
+    """The validated definition of an approved, unchanged routine of an active agent, or die."""
+    need_root()
+    need_agent(agent)
+    need_name(name)
+    if agent in dormant():
+        die(f'{agent} is dormant')
+    try:
+        d = routines_dir(agent)
+    except Refused as e:
+        die(str(e))
+    if d is None or not os.path.lexists(os.path.join(d, name + '.md')):
+        die(f'no routine {name} for {agent}')
+    r = describe(agent, d, name)
+    if r['state'] not in ('approved', 'enabled'):
+        die(f'{agent}/{name} is {r["state"]}: only the approved version can run'
+            + (f' ({r["error"]})' if r.get('error') else ''))
+    return r['definition']
+
+
+def cmd_enable(args):
+    if len(args) != 2:
+        die('usage: claude-routine enable <agent> <name>')
+    agent, name = args
+    d = runnable(agent, name)
+    try:
+        agent_dirs(agent)
+        write_units(agent, name, d, timer=True)
+        systemctl('daemon-reload')
+        systemctl('enable', '--now', unit_name(agent, name) + '.timer')
+    except Refused as e:
+        die(str(e))
+    print(json.dumps({'agent': agent, 'name': name, 'enabled': True, 'next_run': next_run(agent, name)}))
+
+
+def cmd_disable(args):
+    if len(args) != 2:
+        die('usage: claude-routine disable <agent> <name>')
+    agent, name = args
+    need_root()
+    need_agent(agent)
+    need_name(name)
+    u = unit_name(agent, name)
+    try:
+        if is_enabled(agent, name):
+            systemctl('disable', '--now', u + '.timer')
+        for ext in ('.timer', '.service'):
+            try:
+                os.unlink(os.path.join(UNIT_DIR, u + ext))
+            except FileNotFoundError:
+                pass
+        systemctl('daemon-reload')
+    except Refused as e:
+        die(str(e))
+    print(json.dumps({'agent': agent, 'name': name, 'enabled': False}))
+
+
+def cmd_run_now(args):
+    if len(args) != 2:
+        die('usage: claude-routine run-now <agent> <name>')
+    agent, name = args
+    d = runnable(agent, name)
+    try:
+        agent_dirs(agent)
+        write_units(agent, name, d, timer=is_enabled(agent, name))
+        systemctl('daemon-reload')
+        systemctl('start', '--no-block', unit_name(agent, name) + '.service')
+    except Refused as e:
+        die(str(e))
+    print(json.dumps({'agent': agent, 'name': name, 'started': True}))
+
+
+TEMPLATE = """---
+type: routine
+title: {name}
+description: Say in one sentence what this routine does.
+tags:
+- routine
+status: draft
+timestamp: {ts}
+schedule: "*-*-* 20:30:00 UTC"
+model: claude-sonnet-5-5
+tools: []
+mcp_tools: []
+max_turns: 20
+max_budget_usd: 1
+timeout_minutes: 15
+---
+Write the routine's instructions here. Name every MCP tool it needs in mcp_tools, exactly.
+"""
+
+
+def cmd_new(args):
+    """Write a valid draft template, as the agent, never over an existing file."""
+    if len(args) != 2:
+        die('usage: claude-routine new <agent> <name>')
+    agent, name = args
+    need_agent(agent)
+    need_name(name)
+    if pwd.getpwuid(os.geteuid()).pw_name != agent:
+        die(f'new runs only as {agent}')
+    try:
+        d = routines_dir(agent)
+        if d is None:
+            d = os.path.join(agent_repo(agent), 'routines')
+            os.mkdir(d, 0o755)
+    except Refused as e:
+        die(str(e))
+    dfd = os.open(d, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fd = os.open(name + '.md', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644, dir_fd=dfd)
+    except FileExistsError:
+        die(f'{name}.md already exists')
+    finally:
+        os.close(dfd)
+    with os.fdopen(fd, 'w') as f:
+        f.write(TEMPLATE.format(name=name, ts=iso_now()))
+    print(json.dumps({'agent': agent, 'name': name, 'path': os.path.join(d, name + '.md')}))
+
+
+def cmd_delete(args):
+    """Remove a routine's units, approval and runs. The definition file is git's: the agent
+    removes it there. Works when the file is already gone."""
+    import shutil
+    if len(args) != 2:
+        die('usage: claude-routine delete <agent> <name>')
+    agent, name = args
+    need_root()
+    need_agent(agent)
+    need_name(name)
+    u = unit_name(agent, name)
+    try:
+        if is_enabled(agent, name):
+            systemctl('disable', '--now', u + '.timer')
+        for ext in ('.timer', '.service'):
+            try:
+                os.unlink(os.path.join(UNIT_DIR, u + ext))
+            except FileNotFoundError:
+                pass
+        systemctl('daemon-reload')
+    except Refused as e:
+        die(str(e))
+    try:
+        os.unlink(approved_path(agent, name))
+    except FileNotFoundError:
+        pass
+    rd = runs_dir(agent, name)
+    if os.path.islink(rd):
+        os.unlink(rd)  # agent-owned: never follow it
+    elif os.path.isdir(rd):
+        shutil.rmtree(rd)
+    print(json.dumps({'agent': agent, 'name': name, 'deleted': True}))
+
+
+VERBS = {'list': cmd_list, 'show': cmd_show, 'approve': cmd_approve, 'exec': cmd_exec,
+         'enable': cmd_enable, 'disable': cmd_disable, 'run-now': cmd_run_now, 'new': cmd_new, 'log': cmd_log, 'delete': cmd_delete}
+
+
+def main(argv):
+    if not argv or argv[0] not in VERBS:
+        die('usage: claude-routine <' + '|'.join(VERBS) + '> ...', 2)
+    VERBS[argv[0]](argv[1:])
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

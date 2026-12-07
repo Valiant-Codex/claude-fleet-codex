@@ -148,6 +148,17 @@ echo "  [ok] /usr/local/bin/claude-topic (root-owned)"
 inst 0755 bin/claude-topic-session-hook /usr/local/bin/claude-topic-session-hook
 echo "  [ok] /usr/local/bin/claude-topic-session-hook (root-owned)"
 
+# claude-routine — scheduled headless Claude Code routines per agent. Root-owned verb and state dir:
+# the approval copies under approved/ are what an agent must not be able to write. Installing it
+# schedules nothing: a routine's timer is created only by `claude-routine enable`, after the owner
+# approved that exact definition (see the header of bin/claude-routine). Needs python3-yaml.
+inst 0755 bin/claude-routine /usr/local/bin/claude-routine
+install -d -m0755 -o root -g root /var/lib/claude-routines /var/lib/claude-routines/approved \
+  /var/lib/claude-routines/runs /var/lib/claude-routines/work
+/usr/bin/python3 -I -c 'import yaml' 2>/dev/null \
+  || echo "  [WARN] python3-yaml is missing — claude-routine cannot run until it is installed (apt install python3-yaml)"
+echo "  [ok] /usr/local/bin/claude-routine + /var/lib/claude-routines (root-owned, no timer)"
+
 # fleet roster — single source of truth for kb-sync / agentic-monitor / divergence-check.
 # The shrink guard that protects this ran at step 0, before anything was mutated.
 inst 0644 fleet-agents /usr/local/share/agentic/fleet-agents
@@ -235,7 +246,7 @@ done
 # The FILE is authoritative when it exists, empty included — an emptied list means "nobody is dormant",
 # not "fall back to whatever was hardcoded". Only a missing file uses a built-in, and it says so.
 if [ -n "${DORMANT_AGENTS+x}" ]; then
-  :
+  :                                                   # explicit env override, honoured as given
 elif [ -f "$HERE/fleet-dormant" ]; then
   # `|| true`: no matches is exit 1, and `set -euo pipefail` would abort the whole installer.
   DORMANT_AGENTS="$(grep -vE '^\s*(#|$)' "$HERE/fleet-dormant" 2>/dev/null | tr -d ' \t\r' | tr '\n' ' ' || true)"
@@ -246,6 +257,7 @@ fi
 
 if [ "${1:-}" = "--enable-writers" ]; then
   echo "  -- per-agent memory-mirror timers (from $HERE/fleet-agents) --"
+  echo "     dormant, will be SKIPPED: ${DORMANT_AGENTS:-<none>}"
   echo "     each writes runtime auto-memory into that agent's brain, commits '[mirror] …' and pushes;"
   echo "     turn one off with: sudo systemctl disable --now memory-mirror@<user>.timer"
   if [ -f "$HERE/fleet-agents" ]; then

@@ -18,7 +18,7 @@ fail() { printf '%s kb-sync: FATAL %s\n' "$(date -Is)" "$1" >&2; exit 1; }
 
 # Fleet roster — single source of truth (installed from infra/fleet-agents).
 # NO built-in fallback list. The previous version fell back to a hardcoded
-# example list` with a WARN on stderr and still exited 0 — so when a fourth agent joined the fleet, a missing
+# example list with a WARN on stderr and still exited 0 — so when a fourth agent joined the fleet, a missing
 # roster file would have left it unsynced while this script reported success. Duplicating the roster
 # in code is precisely the failure the roster file exists to prevent. Fail loudly instead: exit
 # non-zero so the unit lands in `failed` and agentic-monitor pages, rather than guessing.
@@ -48,6 +48,13 @@ for u in $AGENTS; do
   [ -d "$base" ] || continue
   for repo in "$base"/*/*/; do
     [ -e "${repo}.git" ] || continue
+    # A linked worktree (.git is a file, not a directory) is one session's working copy: pulling it
+    # fast-forwards a branch that still tracks origin/main, moving its base mid-task. Skipped, and
+    # not counted in `seen`, so the all-skip alarm is unchanged.
+    if [ -f "${repo}.git" ]; then
+      echo "$(date -Is) ${u}/$(basename "$repo"): skip(linked-worktree)"
+      continue
+    fi
     name="$(basename "$repo")"
     seen=$((seen+1))
     if runuser -u "$u" -- git -C "$repo" pull --ff-only --quiet 2>/dev/null; then

@@ -53,8 +53,9 @@ Every Markdown document must include a parseable YAML frontmatter block with at 
 | `reference` | stable background material (`owner-profile.md`, context docs) **and a skill's own `references/*.md`** — only the `SKILL.md` itself is `skill`. |
 | `directory-readme` | the README that indexes a directory. Every one of them. |
 | `working-doc` | scratch reasoning in `staging/`, until it closes and becomes a decision. |
+| `routine` | a scheduled routine definition at `routines/<name>.md` in an agent's brain repo, run by `claude-routine` (see the `agent-routine` skill). |
 
-Nine values, consolidated 2026-08-07 from **21** observed. **The drift checker asserts this list** — a
+Ten values: nine consolidated 2026-08-07 from **21** observed, `routine` added 2026-11-26. **The drift checker asserts this list** — a
 vocabulary nothing checks is a preference, and this one spent its first day declared-but-unapplied
 across 36 files. `runbook` was retired in the same pass: the
 directory it named is gone, because only skills are discovered by the runtime — a procedure filed

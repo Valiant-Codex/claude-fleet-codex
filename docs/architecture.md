@@ -38,6 +38,8 @@ Markdown ([OKF](https://github.com/GoogleCloudPlatform/knowledge-catalog)-inspir
   once, in `templates/kb-agent-shared/templates/agent-template.md`, "What loads at launch".
 - `memory/`, `skills/`, `tools/` — durable memory, self-authored procedures, tool notes.
 - `deploy/` — the runtime wiring (`topics.tsv`, `claude-settings.json`, per-agent systemd user units).
+- `routines/` *(optional)* — scheduled routine definitions, run by `claude-routine` only in the version
+  the owner approved ([`runtime.md`](runtime.md#routines)).
 - `shared/` — a symlink to the sibling clone of `kb-agent-shared`.
 
 Because a brain is just Markdown in Git, you can read it, diff it, edit it from your phone, roll it
@@ -61,6 +63,8 @@ detached-HEAD, always-latest via `kb-sync`).
   `claude --remote-control` process alive (crash + reboot survivable, no tmux).
 - **`kb-sync`** — a 15-minute timer that fast-forwards every agent's Git clones (inert data only).
 - **`agentic-monitor`** — a 5-minute host timer that heartbeats an external dead-man's switch.
+- **`claude-routine`** *(optional)* — root-owned scheduler for owner-approved headless runs, one
+  agent's Unix user each; installing it schedules nothing.
 - **`provision-agent`** / **`install-host-services`** — the explicit bring-up scripts.
 
 See [`runtime.md`](runtime.md) and [`monitoring.md`](monitoring.md).
