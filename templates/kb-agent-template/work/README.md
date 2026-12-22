@@ -9,7 +9,7 @@ timestamp: 2026-12-22T00:00:00Z
 ---
 # Work
 
-One file per piece of work that lasts more than one session. The procedure is the shared `work-files`
+One file per piece of work that lasts more than one session. The procedure is the shared `work-tracking`
 skill: a plan written from the decisions, checked by a separate agent, approved by <OWNER>; at the end
 another separate agent checks every row against the real state.
 

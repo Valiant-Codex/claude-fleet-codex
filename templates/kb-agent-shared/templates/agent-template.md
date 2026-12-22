@@ -29,7 +29,7 @@ deploy/              ← topics.tsv, claude-settings.json, output-styles/<agent>
 routines/            ← optional: scheduled routine definitions (type: routine), run by claude-routine
                        only in the version the owner approved; see skills/agent-routine
 work/                ← one work file per multi-session piece of work (type: work); archive/ once
-                       closed, reports/ for the verifiers' reports; see skills/work-files
+                       closed, reports/ for the verifiers' reports; see skills/work-tracking
 .mcp.json            ← MCP servers with ${ENV} placeholders — no secrets. NOT read when the session
                        runs with cwd=~ unless passed via --mcp-config (see docs/context-budget.md)
 shared -> ../kb-agent-shared   ← committed symlink to the sibling clone (global governance)

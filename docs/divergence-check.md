@@ -85,7 +85,7 @@ Per agent brain:
 - **References resolve** — every relative path referenced in active Markdown exists. Renames self-report.
   `work/` is skipped here and in the dormant-actor pass: work files and their reports cite other repos
   and name actors by design, and they have a pass of their own.
-- **Work files** — each brain's `work/` (the [`work-files`](skills.md) skill): `[info]` for every open
+- **Work files** — each brain's `work/` (the [`work-tracking`](skills.md) skill): `[info]` for every open
   file and the days since its last commit; drift for a file open past its `due`, open with no commit for
   7 days (`WORK_STALE_DAYS`), closed or archived without an existing `audit` report, with `state`
   disagreeing with its folder, or unreadable (bad YAML, no or unknown `state`, a `due` that is not a
@@ -145,6 +145,6 @@ update, the release. Something not in it sends a success (`changed: …`) before
 figures that move by themselves are left out (commits, days, exit codes, line numbers, the index size),
 never every digit: a file `fix-142` beside `fix-141`, or the next version, is a new finding. A run by
 hand has no such file: it neither compares nor remembers. Fixture tests: `tests/divergence-report.test.sh`
-and `tests/divergence-work-files.test.sh` in `infra`.
+and `tests/divergence-work-tracking.test.sh` in `infra`.
 
 **Get it clean, then keep it clean.** A check that always reports something trains you to ignore it.

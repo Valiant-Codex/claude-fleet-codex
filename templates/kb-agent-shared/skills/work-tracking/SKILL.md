@@ -1,8 +1,8 @@
 ---
-name: work-files
+name: work-tracking
 description: Keep the plan and the state of any multi-session piece of work in one work file in your own brain repo (`work/`), have a separate fresh agent check the plan before the owner approves it, and check every row against the real state before you say "done". Use when starting work that will span more than one session, run unattended, use a workflow, or touch several repos or deliverables; when work that started small outgrows its session; when the owner asks "where are we", "what's the status", "what's left", "is there anything else to do", "is it really all finished", "did you do everything we decided"; before writing "finished", "all done" or "nothing left half-done" about such work; when resuming work after a compaction or in a new session; when closing or archiving a work file; and when the daily check reports a work file as stale, past due, closed without a report or unreadable.
 type: skill
-title: Work Files — plan, state and a separate verifier
+title: Work Tracking — plan, state and a separate verifier
 tags:
 - skill
 - work
@@ -11,7 +11,7 @@ tags:
 status: active
 timestamp: 2026-12-22T00:00:00Z
 ---
-# Work Files
+# Work Tracking
 
 A piece of work that spans sessions is not finished because the agent who did it says so. Measured in
 the reference deployment on seven long sessions (2026-12-21): 81 decided things were missing after "all

@@ -54,7 +54,7 @@ Every Markdown document must include a parseable YAML frontmatter block with at 
 | `directory-readme` | the README that indexes a directory. Every one of them. |
 | `working-doc` | scratch reasoning in `staging/`, until it closes and becomes a decision. |
 | `routine` | a scheduled routine definition at `routines/<name>.md` in an agent's brain repo, run by `claude-routine` (see the `agent-routine` skill). |
-| `work` | a work file in an agent's brain repo, `work/<date>-<slug>.md` or `work/archive/`, and its verifier reports in `work/reports/` (see the `work-files` skill). It carries `state: open\|closed` instead of `status`. |
+| `work` | a work file in an agent's brain repo, `work/<date>-<slug>.md` or `work/archive/`, and its verifier reports in `work/reports/` (see the `work-tracking` skill). It carries `state: open\|closed` instead of `status`. |
 
 Eleven values: nine consolidated 2026-08-07 from **21** observed, `routine` added 2026-11-26, `work` added 2026-12-22. **The drift checker asserts this list** — a
 vocabulary nothing checks is a preference, and this one spent its first day declared-but-unapplied

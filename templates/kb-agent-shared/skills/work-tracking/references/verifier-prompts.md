@@ -1,6 +1,6 @@
 ---
 type: reference
-title: Work Files — the two verifier prompts
+title: Work Tracking — the two verifier prompts
 description: The plan-check and closure-check prompts for a work file, what each verifier is given and what is withheld.
 tags:
 - work

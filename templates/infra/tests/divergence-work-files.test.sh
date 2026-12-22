@@ -2,7 +2,7 @@
 # Fixture test for the work-file pieces of scripts/agentic-divergence-check (2026-12-22): the check_work
 # pass, `work` in the closed type vocabulary, and the work/ skip in the broken-reference and dormant-actor
 # passes. Proves each assertion FIRES on a deliberately broken fixture and stays quiet on a correct one.
-# Run as any user: tests/divergence-work-files.test.sh
+# Run as any user: tests/divergence-work-tracking.test.sh
 # Every piece is extracted from the script itself, so the test cannot drift from what runs daily.
 # `runuser` is shadowed (a function for the shell, a PATH shim for the Python passes) so it runs as the caller.
 set -uo pipefail

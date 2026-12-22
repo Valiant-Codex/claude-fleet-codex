@@ -6,6 +6,15 @@ All notable changes to **claude-fleet-codex** are documented here. The format is
 versions may include structural changes. `1.0.0` is reserved for a deliberate "stable and proven"
 milestone.
 
+## [0.15.1] — 2026-12-22 — The work-files skill is renamed work-tracking
+
+### Changed
+
+- `templates/kb-agent-shared/skills/work-files/` is now `skills/work-tracking/`; its `name:`, the brain
+  template's `CLAUDE.md` paragraph, the `work/` READMEs, the policies and the docs follow. The first
+  name described the file, not the job. The folder `work/` and the frontmatter type `work` are
+  unchanged. A deployment that installed 0.15.0 the same day renames the folder and its symlinks.
+
 ## [0.15.0] — 2026-12-22 — Work files with a separate verifier; a new alarm is told even while red
 
 ### Added
@@ -2004,6 +2013,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.15.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.1
 [0.15.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.0
 [0.14.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.14.0
 [0.13.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.13.0

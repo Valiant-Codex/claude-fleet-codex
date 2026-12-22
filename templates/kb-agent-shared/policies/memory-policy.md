@@ -99,7 +99,7 @@ it is not loaded. Most of its growth is episodic: a work in progress, a review r
 
 - **Work that spans sessions is a work file, not a memory (2026-12-22).** Its plan and state live in
   `work/` of the agent's brain repo, checked by a separate verifier before approval and before closure
-  (skill `work-files`). In the reference deployment a memory was closed three times with steps unchecked
+  (skill `work-tracking`). In the reference deployment a memory was closed three times with steps unchecked
   and a closing sentence that was not true; nothing read it but its author. A cross-agent handoff is not
   a memory either: it goes through the fleet's handoff channel (the Claude Fleet Codex docs,
   `multi-agent-governance.md`).

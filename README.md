@@ -18,7 +18,7 @@ Minimal attack surface. Reachable from web, mobile, and desktop.
 > **About the skills that ship in `kb-agent-shared/skills/`.** Eight of them are included — `skillify`,
 > `agent-audit`, `advisor-review`, `decision-loop`, `knowledge-governance-workflow`,
 > `topic-management`, `agent-routine` (it drives the `claude-routine` CLI from `templates/infra`) and
-> `work-files`.
+> `work-tracking`.
 > They are not a
 > starter pack of ideas: each one was written for, and repeatedly used by, the fleet in
 > [`docs/reference-architecture.md`](docs/reference-architecture.md) — the deployment this framework was

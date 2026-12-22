@@ -42,7 +42,7 @@ Markdown ([OKF](https://github.com/GoogleCloudPlatform/knowledge-catalog)-inspir
   the owner approved ([`runtime.md`](runtime.md#routines)).
 - `work/` — one work file per piece of multi-session work (plan, state, log), checked by a separate
   verifier before the owner approves it and before closure; `work/archive/` once closed, the
-  verifiers' reports in `work/reports/` (the shared `work-files` skill).
+  verifiers' reports in `work/reports/` (the shared `work-tracking` skill).
 - `shared/` — a symlink to the sibling clone of `kb-agent-shared`.
 
 Because a brain is just Markdown in Git, you can read it, diff it, edit it from your phone, roll it

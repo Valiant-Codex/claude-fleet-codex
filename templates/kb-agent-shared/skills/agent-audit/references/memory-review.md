@@ -110,6 +110,6 @@ was copied first, what is not touched and why. Apply only on his go.
 
 ## 6. Close the loop
 
-Anything deferred becomes a row in a work file when it is work (`work-files`), or one episodic memory
+Anything deferred becomes a row in a work file when it is work (`work-tracking`), or one episodic memory
 that states what retires it when it is a fact to carry (a check due on a date, a question for <OWNER>);
 the session that finishes it retires it (`policies/memory-policy.md`).
