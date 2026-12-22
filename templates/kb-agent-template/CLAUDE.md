@@ -130,7 +130,8 @@ as a plugin.>
 
 **Work that spans sessions gets a work file, and is never "done" on your own word.** Its plan and state
 live in `work/` here; a separate agent checks the plan before <OWNER> approves it and every row before
-closure (skill `work-tracking`). Asked what remains, read the file — do not answer from memory.
+closure. Before you open, update, close or report on such work, invoke the skill `work-tracking`: the
+procedure is there, not here. Asked what remains, answer from the file, never from memory.
 
 **Episodic memories retire when their fact expires.** A short-lived fact that no work file carries is a
 memory that states what retires it (a handoff is never a memory); the session that retires it moves the
