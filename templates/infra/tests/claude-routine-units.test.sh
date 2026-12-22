@@ -16,6 +16,8 @@ cat > "$t/fake-systemctl" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$FAKE_LOG"
 if [ "$1" = show ]; then echo "Thu 2026-11-26 20:30:00 CET"; fi
+# systemd answers "not loaded" and exits 1 when there is nothing to reset
+if [ "$1" = reset-failed ]; then echo "Failed to reset failed state of unit $2: Unit $2 not loaded." >&2; exit 1; fi
 exit 0
 EOF
 chmod +x "$t/fake-systemctl"
@@ -84,6 +86,16 @@ check "REQ-4 disable stops the timer first"     '[ "$(head -1 "$t/log")" = "disa
 check "REQ-4 disable removes both units"        '[ ! -e "$tmr" ] && [ ! -e "$svc" ]' "$(ls "$t/units")"
 check "REQ-4 disabled routine is approved again" '[ "$(st)" = approved ]' "$(st)"
 check "REQ-4 disable of a routine that is not enabled is a no-op success" 'R disable "$me" evening >/dev/null' "refused"
+
+# A failed run leaves the service listed as failed after its file is gone, and the host monitor reports it
+# every 5 minutes. The reset comes last: before the file is gone and reloaded, systemd could keep it.
+cleared='[ "$(tail -1 "$t/log")" = "reset-failed routine-$me-evening.service" ]'
+setup; approve; R enable "$me" evening >/dev/null; : > "$t/log"
+check "REQ-4 disable clears a failed run, and a run that did not fail is no error" 'R disable "$me" evening >/dev/null 2>&1 && eval "$cleared"' "$(cat "$t/log")"
+setup; approve; R run-now "$me" evening >/dev/null; : > "$t/log"
+check "REQ-4 ... also of a routine only ever run by hand" 'R disable "$me" evening >/dev/null 2>&1 && eval "$cleared"' "$(cat "$t/log")"
+setup; approve; R enable "$me" evening >/dev/null; : > "$t/log"
+check "REQ-12 delete clears a failed run too"   'R delete "$me" evening >/dev/null 2>&1 && eval "$cleared"' "$(cat "$t/log")"
 
 # --- run-now -----------------------------------------------------------------------------------
 setup

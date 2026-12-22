@@ -116,6 +116,14 @@ Only on the owner's go. Backup first; verify after.
 3. Verify the container comes back healthy (`agentic-monitor` covers the critical ones). Rollback =
    restore the previous tag/digest + redeploy.
 
+**A version in the service's PaaS env beats the compose default.** `image: x:${X_VERSION:-1.2}` lets
+the service's environment in the PaaS (Dokploy, here) pin `X_VERSION`. In the reference deployment two
+services had such a pin: the deploy reported success and recreated nothing, or brought back the old tag.
+Pin the tag literally in `compose.yaml` instead. Before a bump, read the deployed `.env` by key:
+`sudo grep -E '^[A-Z0-9_]*VERSION=' <deploy-path>/apps/<svc>/.env` — the `0-9` is not optional,
+`[A-Z_]*` misses a key with a digit in its name, which is how this was missed the first time. Then
+check the result, never the deploy status: `docker ps --format '{{.Image}}'` must show the new tag.
+
 **The pull-first gotcha — floating tags.** A redeploy alone will **not** fetch a newer image:
 `docker compose up -d --build` reuses whatever is cached locally when the tag already exists, even
 after the registry has moved on. Observed in the reference deployment on an app that was six minor

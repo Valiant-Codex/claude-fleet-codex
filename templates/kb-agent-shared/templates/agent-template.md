@@ -28,6 +28,8 @@ skills/              ← folder-per-skill (<name>/SKILL.md); fleet-common ones s
 deploy/              ← topics.tsv, claude-settings.json, output-styles/<agent>.md (runtime wiring)
 routines/            ← optional: scheduled routine definitions (type: routine), run by claude-routine
                        only in the version the owner approved; see skills/agent-routine
+work/                ← one work file per multi-session piece of work (type: work); archive/ once
+                       closed, reports/ for the verifiers' reports; see skills/work-files
 .mcp.json            ← MCP servers with ${ENV} placeholders — no secrets. NOT read when the session
                        runs with cwd=~ unless passed via --mcp-config (see docs/context-budget.md)
 shared -> ../kb-agent-shared   ← committed symlink to the sibling clone (global governance)
@@ -38,7 +40,8 @@ shared -> ../kb-agent-shared   ← committed symlink to the sibling clone (globa
 This is the only place in the fleet's documents that states it. Every other document that mentions
 what an agent has in context at launch points here instead of restating it.
 
-Five inputs reach a session without the agent asking, and nothing else does:
+These inputs reach a session without the agent asking; `/context` in a live session is the
+authoritative list, and this one has gone stale twice when the harness added an input:
 
 1. **`CLAUDE.md`**, symlinked to `~/CLAUDE.md`; the topic session runs with cwd = `~`. Block-level HTML
    comments are stripped before injection, so maintainer notes cost no context.
@@ -51,6 +54,8 @@ Five inputs reach a session without the agent asking, and nothing else does:
    Voice and register live there, not in `CLAUDE.md`.
 5. **The auto-memory index**, `MEMORY.md` in the runtime's memory directory: the first 200 lines or
    25 KB, whichever comes first; everything past that is silently dropped.
+6. **The tool names and instructions of every connected MCP server**, even when no tool of it is used
+   (the vendor's Claude Code best practices say so; this list omitted it until 0.15.0).
 
 Policies, `owner-profile.md`, `bootstrap.md`, decision records and skill bodies are read on demand or
 not at all. A rule that must bind before the agent knows to look for it therefore lives in `CLAUDE.md`
@@ -135,8 +140,9 @@ are auto-discovered. Fleet-common skills live once in `kb-agent-shared/skills/` 
 ## Cross-cutting rules
 
 - **Boundaries:** keep each agent in its lane; name the agent that owns work outside scope. Cross-agent
-  handoffs are relayed by <OWNER> in chat (the sending agent writes the brief as Markdown, <OWNER> pastes it
-  into the receiving agent's session) — there is no handoff directory.
+  handoffs are triggered by <OWNER>: relayed in chat, or files in a handoff ledger repo that no agent
+  auto-loads, one per request with a status and a receipt, acted on only when <OWNER> names the file.
+  Never in this repo (the Claude Fleet Codex docs, `multi-agent-governance.md`).
 - **Access:** one agent = one Unix user + one GitHub bot account; least-privilege per
   `policies/github-access-policy.md` and the root agent's `manage-agents` skill (`references/github-access.md`).
 - **Governance freshness:** `shared/` stays current via kb-sync (no submodule commands). Runtime and

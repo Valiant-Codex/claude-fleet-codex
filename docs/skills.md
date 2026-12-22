@@ -53,7 +53,7 @@ holds the body. There is no archive directory: a parallel tree is a second place
 
 Skills every agent needs live **once** in `kb-agent-shared/skills/<name>/` and are symlinked into each
 agent (`ln -s ../shared/skills/<name> skills/<name>`): one canonical copy, propagated by the sync timer,
-discovered through the whole-dir symlink. Seven ship with the framework — each one kept because it
+discovered through the whole-dir symlink. Eight ship with the framework — each one kept because it
 proved useful in the reference deployment, not because it seemed like a good idea:
 
 - **`skillify`** — the executable companion to `policies/skills-policy.md`: how to author, update, and
@@ -87,6 +87,13 @@ proved useful in the reference deployment, not because it seemed like a good ide
   (`routines/<name>.md` in its brain). **Requires the root-owned `claude-routine` CLI** from
   `templates/infra`; skip the skill in a fleet without it. The agent writes definitions and reads runs;
   only root approves, enables, runs and deletes — see [`runtime.md`](runtime.md#routines).
+- **`work-files`** — the plan and state of any piece of work that spans sessions live in one work file
+  in the agent's own brain (`work/`), one row per deliverable per place, each with a "done when"
+  someone else can observe. A fresh agent that did not do the work checks the plan before the owner
+  approves it and every row against the pushed state before the agent may say "finished"; only the
+  owner drops or narrows a row. It exists because, measured in the reference deployment, agents
+  declared long work done from their own picture of it and missed decided items that a check against
+  the written decisions found in minutes. The daily divergence check reads `work/` too.
 
 ## The guardrail
 

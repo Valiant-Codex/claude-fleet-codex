@@ -9,6 +9,10 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# No limit of its own otherwise (see kb-sync.service). A run takes a minute or two.
+TimeoutStartSec=1800
+# What the last report already told, so each new finding sends one message (see the script's end).
+Environment=DIVERGENCE_TOLD_FILE=/var/lib/agentic/divergence-told
 ExecStart=/usr/local/bin/agentic-divergence-check
 # Drift/updates (exit 1) must NOT mark the unit failed: agentic-monitor pages on failed units, and
 # neither a stale doc link nor a pending apt update should page anyone — nor leave a sticky failed

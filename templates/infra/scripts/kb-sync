@@ -38,6 +38,11 @@ fi
 # reads, indistinguishable from a clean run. Count, and fail the unit only on the 100%-skip case, so
 # agentic-monitor (which already has 2-cycle hysteresis to absorb a transient outage) pages on the
 # real failure mode without paging on ordinary WIP.
+#
+# Each pull has a time limit (2026-12-16): git waits forever on a half-dead connection, and then no
+# repo after that one was synced, for any agent. `timeout` runs as the agent, so it can stop the git it
+# started. The unit's own TimeoutStartSec is the backstop for everything else.
+PULL_TIMEOUT="${KB_SYNC_PULL_TIMEOUT:-120}"
 seen=0 ok=0
 for u in $AGENTS; do
   # `getent | cut` exits with cut's status, always 0, so `|| continue` here was dead code and a
@@ -57,11 +62,12 @@ for u in $AGENTS; do
     fi
     name="$(basename "$repo")"
     seen=$((seen+1))
-    if runuser -u "$u" -- git -C "$repo" pull --ff-only --quiet 2>/dev/null; then
-      status="ok"; ok=$((ok+1))
-    else
-      status="skip(non-ff/dirty/fetch-failed)"
-    fi
+    runuser -u "$u" -- timeout -k 10 "$PULL_TIMEOUT" git -C "$repo" pull --ff-only --quiet 2>/dev/null
+    case $? in
+      0) status="ok"; ok=$((ok+1)) ;;
+      124|137) status="skip(timed out after ${PULL_TIMEOUT}s)" ;;
+      *) status="skip(non-ff/dirty/fetch-failed)" ;;
+    esac
     echo "$(date -Is) ${u}/${name}: ${status}"
   done
 done

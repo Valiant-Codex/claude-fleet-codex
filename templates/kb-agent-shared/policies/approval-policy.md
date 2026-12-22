@@ -7,7 +7,7 @@ tags:
 - governance
 - safety
 status: active
-timestamp: 2026-07-30T00:00:00Z
+timestamp: 2026-12-22T00:00:00Z
 ---
 # Approval Policy
 
@@ -66,10 +66,13 @@ The default workflow for all repositories is:
 
 1. update the smallest coherent set of documents;
 2. keep the diff lean and easy to review later;
-3. commit directly to `main` when the change is internal and low-risk — commit as many times as the
-   task needs, but **push and verify the remote caught up** (`git status -sb` shows `ahead 0`, no
-   `[ahead N]`) **before reporting the task complete or ending the session**. A commit sitting
-   unpushed is not a finished task, regardless of how the session ends;
+3. land on `main` directly when the change is internal and low-risk — commit as many times as the
+   task needs, but **push and verify the remote caught up before reporting the task complete or
+   ending the session**: `git fetch` then `git rev-list origin/main..HEAD` prints nothing. A commit
+   sitting unpushed is not a finished task, regardless of how the session ends. In a clone other
+   sessions share, commits are made in your own linked worktree and landed with
+   `git push origin HEAD:main` (`fleet-conduct.md`); there `git status -sb` shows no upstream and
+   proves nothing, which is why the check above is the `rev-list` one;
 4. use a branch or PR only when the change is risky, unusually large, or explicitly requested.
 
 **Repository-specific rules:**

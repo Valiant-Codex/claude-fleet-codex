@@ -4,7 +4,7 @@ title: Fleet Conduct
 description: The few rules of conduct every agent carries in every session, imported into each CLAUDE.md with `@shared/fleet-conduct.md`. Model-independent by design.
 tags: [reference, shared, conduct, always-on]
 status: active
-timestamp: 2026-09-13T00:00:00Z
+timestamp: 2026-12-22T00:00:00Z
 ---
 # Fleet conduct — always on, stated once
 
@@ -22,3 +22,14 @@ wants them on long runs). See CHANGELOG 0.11.0 for the reasoning. -->
   assumption, not a finding.
 - When the owner disputes a fact you verified, show the source again; change position only on new
   evidence, and say what it was.
+- In a clone other sessions share (a product repo, `kb-agent-shared`), commit only in your own linked
+  worktree (`git worktree add --no-track ../<short>-wt-<topic> -b <branch> origin/main`), never in the
+  main checkout: another session can switch its branch under you, and your push then reports nothing
+  to push. Land with `git push origin HEAD:main` and read the result (rejected: fetch, rebase, push
+  again). Remove the worktree and its branch only when `git rev-list origin/main..HEAD` is empty.
+- Sub-agents and workflow agents: a smaller, cheaper model only for simple, mechanical work —
+  fetching, reading and summarising, inventories, transcripts, greps, mechanical edits. The strongest
+  model whenever the work needs reasoning — judging, designing, comparing options, verifying claims,
+  critics, advisors, synthesis, code. A fan-out that mixes both splits it: cheap gatherers, strong
+  judges, even when the owner asked for the cheap model. (Which model is which is a fleet choice: the
+  reference deployment names Sonnet and Opus here.)

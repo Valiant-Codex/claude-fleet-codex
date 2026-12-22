@@ -6,6 +6,97 @@ All notable changes to **claude-fleet-codex** are documented here. The format is
 versions may include structural changes. `1.0.0` is reserved for a deliberate "stable and proven"
 milestone.
 
+## [0.15.0] — 2026-12-22 — Work files with a separate verifier; a new alarm is told even while red
+
+### Added
+
+- `templates/kb-agent-shared/skills/work-files/` (+ `references/verifier-prompts.md`): multi-session
+  work keeps its plan and state in one work file in the agent's brain (`work/<date>-<slug>.md`, then
+  `work/archive/`; verifier reports in `work/reports/`). One row per deliverable per place, each with an
+  observable "done when"; a fresh agent checks the plan before the owner approves it and every row
+  against the pushed state before closure; the worker never marks a row verified; only the owner drops
+  or narrows a row. Reason: agents declared long work done from their own picture and missed decided
+  items (measured in the reference deployment, 2026-12-21).
+- `templates/infra/scripts/agentic-divergence-check`: `check_work`, run as the agent (`python3 -I`,
+  empty environment, no symlink followed, file names and fixed words only): `[info]` per open work file
+  and its age; drift for open past `due`, open with no commit for 7 days, closed or archived without an
+  existing `audit` report, `state` disagreeing with its folder, or unreadable. The reference and
+  dormant-actor passes skip `work/`. `tests/divergence-work-files.test.sh` (26 failures on the 0.14.0
+  script).
+- `templates/kb-agent-template/work/` (three READMEs) and the work-file paragraph in its `CLAUDE.md`.
+- `docs/multi-agent-governance.md`: the handoff ledger as a second shape beside chat relay — one file per
+  request in a repo no agent auto-loads, triggered by the owner's typed line, receipts in the file — with
+  the reference deployment's before/after counts and its rules.
+- `fleet-conduct.md`: commit only in your own linked worktree in a clone other sessions share, land with
+  `git push origin HEAD:main`; sub-agents use a cheap model for mechanical work and the strongest model
+  for anything that needs reasoning.
+- Fixture suites: `agentic-monitor`, `divergence-report`, `memory-mirror-secrets`, `kb-sync`,
+  `install-host-services`, `claude-topic-netwait`, `claude-topic-list-cost`; each fails on the 0.14.0
+  scripts.
+
+### Changed
+
+- `knowledge-governance-workflow`: `work` joins the closed type vocabulary (eleven values); the
+  divergence check accepts it.
+- `policies/memory-policy.md`, "Episodic memories close themselves": work that spans sessions is a work
+  file, not a memory; an episodic memory is a short-lived fact that states what retires it; WIP
+  memories already open stay until their work ends. A handoff is never a memory.
+  `agent-audit/references/memory-review.md` §6 follows.
+- `templates/kb-agent-template/CLAUDE.md`: the retirement paragraph speaks of facts, not handoffs;
+  the handoff placeholder names both shapes.
+- `policies/approval-policy.md`, `knowledge-governance-workflow`, `skillify`, `fleet-brain-change`:
+  "pushed" is verified with `git rev-list origin/main..HEAD`, not `git status -sb`; a shared skill is
+  written in a `kb-agent-shared` worktree, never through `shared/`.
+- `agent-template.md` "What loads at launch" and the `CLAUDE.md` preamble: MCP tool names and
+  instructions load too; `/context` is the authoritative list.
+- `agent-template.md`, `index.md`, `fleet-brain-change`: handoffs are relayed in chat or kept in a
+  ledger, never in `kb-agent-shared`.
+- `patch-management`: a version pinned in the PaaS env beats the compose default; pin in
+  `compose.yaml`, verify the running image.
+- Skill counts (eight), the brain shape (`work/`) and the test list updated across `README.md`,
+  `docs/`, `templates/kb-agent-shared/` and `templates/infra/README.md`.
+
+### Fixed
+
+- `templates/infra/scripts/agentic-monitor`: a new problem on a check already red reached nobody
+  (healthchecks notifies only on a change of state); it now sends a success then the `/fail`, once per
+  new problem, names compared without moving figures, a crash loop alarmed at its third cycle. A check
+  run as an agent that did not reach its end read as "all topics active"; it is
+  `agent-check-failed[<agent>]`. `MONITOR_HTTP_CHECKS` never fired (`000` became `000000`).
+  `--dry-run` leaves the alarm state alone.
+- `templates/infra/scripts/agentic-divergence-check`: the same one-message-per-new-finding rule, with
+  what was told kept in `DIVERGENCE_TOLD_FILE` (set by the unit; a run by hand neither compares nor
+  remembers); a failed `apt-get update` is drift (`Error-Mode=any`, one retry); a bootstrap path with a
+  `<placeholder>` is a pattern, not a missing file; a duplicated block at the top removed.
+- `templates/infra/scripts/memory-mirror`: Anthropic, OpenAI and Google key shapes, and secrets as they
+  stand in Markdown, JSON and YAML; a scan that could not run is a failure, not clean; what is pushed is
+  the private copy that was scanned; one run at a time per agent, the lock not passed to the agent's
+  commands.
+- `templates/infra/scripts/kb-sync` + `kb-sync.service`: one hung pull stopped every repo after it; each
+  pull now has a time limit (`KB_SYNC_PULL_TIMEOUT`, 120 s). `kb-sync.service` and
+  `agentic-divergence-check.service` get `TimeoutStartSec`, so a hung run becomes a failed unit.
+- `templates/infra/bin/claude-topic`: `list --json` read every transcript once per topic (8 s for four
+  topics in the reference deployment); now once. The network wait accepted curl's `000` (nobody
+  answered) as an answer, and did not count a hung probe.
+- `templates/infra/bin/claude-routine`: `disable` and `delete` clear a failed run, which the monitor
+  otherwise reported every 5 minutes.
+- `templates/infra/scripts/install-host-services`: step 0 did not stop on an uncommitted `fleet-dormant`.
+
+### Reference deployment, not ported
+
+- `git-guard` (pre-commit and pre-merge-commit hooks refusing commits in a shared main checkout and
+  env-named files, its installer, its repo list, the daily-check section): a new mechanism of its own,
+  about 150 lines of hooks plus a check section of about 115 lines interleaved with the landing audit
+  below. The convention it enforces is in `fleet-conduct.md`; the hook is a candidate for its own
+  release.
+  `codex-propagation-check` reports its guards as gaps.
+- `land`, `gate-guard` and the pre-push landing hook: the reference deployment's product-repo landing
+  step (gate, review, push), tied to its product repos and its review command.
+- `youtube-transcript`: a shared skill built on one paid third-party transcript API.
+- A firewall guard for one agent's local MCP port, its monitor and check lines: deployment-specific.
+- The backup installer fixes, the usage-limit resume hook guards, app-stack version bumps and
+  runbooks, as in earlier releases.
+
 ## [0.14.0] — 2026-12-07 — Routines approved by hash; topics gain rename and archive; a stop says what it could not end
 
 ### Added
@@ -1913,6 +2004,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.15.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.0
 [0.14.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.14.0
 [0.13.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.13.0
 [0.12.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.12.0

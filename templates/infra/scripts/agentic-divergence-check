@@ -15,7 +15,8 @@
 #
 # 1. STRUCTURAL INVARIANTS (self-maintaining, no vocabulary): the brain has the declared shape,
 #    every symlink resolves, every referenced path exists, skill metadata matches its folder, each
-#    clone agrees with its origin, the roster and the brains on disk agree. These stay true
+#    clone agrees with its origin, the roster and the brains on disk agree, each work file's state
+#    agrees with its folder and a closed one names its verifier's report. These stay true
 #    regardless of which technologies the fleet uses and never need pruning. An earlier version
 #    also grepped for stale *command patterns* (`git submodule`, `tmux …`) — a maintenance trap:
 #    it encoded the 2026 stack, nobody would prune it, it would eventually pass because it matched
@@ -60,11 +61,8 @@ fi
 case "$UPDATE_HC_URL" in *REPLACE-*) echo "FATAL: UPDATE_HC_URL in $CONF is still the placeholder — the drift report is being sent nowhere." >&2; exit 2;; esac
 FAILS=0
 DRIFT_LOG=""
-drift(){ echo "  [DRIFT] $*"; FAILS=$((FAILS+1)); DRIFT_LOG="${DRIFT_LOG}${DRIFT_LOG:+; }$*"; }
-case "$UPDATE_HC_URL" in *REPLACE-*) echo "FATAL: UPDATE_HC_URL in $CONF is still the placeholder — the drift report is being sent nowhere." >&2; exit 2;; esac
-FAILS=0
-DRIFT_LOG=""
-drift(){ echo "  [DRIFT] $*"; FAILS=$((FAILS+1)); DRIFT_LOG="${DRIFT_LOG}${DRIFT_LOG:+; }$*"; }
+DRIFT_NAMES=""   # the same findings, one per line: what is compared with the last report
+drift(){ echo "  [DRIFT] $*"; FAILS=$((FAILS+1)); DRIFT_LOG="${DRIFT_LOG}${DRIFT_LOG:+; }$*"; DRIFT_NAMES="${DRIFT_NAMES}$(tr '\n' ' ' <<< "$*")"$'\n'; }
 
 # Every command this checker runs AS an agent goes through here. NEVER `bash -lc`: a login shell
 # sources the agent's own ~/.profile, and a planted `git() { return 0; }` there makes every
@@ -191,7 +189,9 @@ try:
     import yaml
 except ImportError:
     sys.stderr.write("PyYAML missing\n"); sys.exit(2)
-ALLOWED={'skill','decision','policy','memory','tool-registry','template','reference','directory-readme','working-doc','routine'}
+# `work` (2026-12-22): a work file under a brain's work/ — one per piece of multi-session work; its own
+# pass is check_work below.
+ALLOWED={'skill','decision','policy','memory','tool-registry','template','reference','directory-readme','working-doc','routine','work'}
 R,N=sys.argv[1],sys.argv[2]; bad=0
 try:
     walked=False
@@ -255,6 +255,128 @@ PY
   fi
   return 0
 }
+
+# --- work files: <brain>/work/<name>.md while open, work/archive/<name>.md once closed (2026-12-22) ---
+# One file per piece of multi-session work; frontmatter `type: work`, `state: open|closed`, `audit:` (the
+# repo-relative path of the closing verifier's report, empty while open), optional `due: YYYY-MM-DD`.
+# work/reports/ holds those reports and a README.md anywhere in work/ is not a work file: neither is read.
+# Reported: [info] each open file and its age; [DRIFT] closed or archived without an existing audit
+# report, state disagreeing with the folder, open past `due`, open with no commit for WORK_STALE_DAYS,
+# and any file this pass cannot read (bad YAML, no or unknown state, a `due` that is not a date, a
+# symlink, a name outside [A-Za-z0-9._-]) — "cannot tell", never clean. No work/ folder: nothing to say.
+# The files are written by an unprivileged, injection-exposed session and this report is sent on, so the
+# pass runs AS the agent (python3 -I, fixed PATH, empty environment), follows no symlink, executes
+# nothing from a file, and prints only file names and fixed words — never a title, never a field's text.
+WORK_STALE_DAYS=7   # an open work file untouched this many days is stale — the reference deployment's choice; change it to suit
+check_work(){ # <user> <repo>
+  local u="$1" r="$2" n out rc l; n="$(basename "$r")"
+  out="$(runuser -u "$u" -- env -i PATH="$AGENT_PATH" LC_ALL=C.UTF-8 python3 -I - "$r" "$WORK_STALE_DAYS" 2>&1 <<'PY'
+import datetime,os,re,stat,subprocess,sys,time
+try:
+    import yaml
+except ImportError:
+    print("cannot load PyYAML"); sys.exit(2)
+repo=os.path.realpath(sys.argv[1]); stale=int(sys.argv[2])
+w=os.path.join(repo,"work"); now=time.time(); today=datetime.date.today()
+SAFE=re.compile(r'^[A-Za-z0-9._-]+\Z')
+def D(m): print("D\t"+m)
+def I(m): print("I\t"+m)
+def kind(p):
+    try: return os.lstat(p).st_mode
+    except FileNotFoundError: return None
+k=kind(w)
+if k is None: print("END"); sys.exit(0)            # no work/ folder: not a finding
+if stat.S_ISLNK(k) or not stat.S_ISDIR(k):
+    D("work/ is a symlink or not a folder — work files cannot tell"); print("END"); sys.exit(0)
+dirs=[("work",w)]
+a=os.path.join(w,"archive"); k=kind(a)
+if k is not None:
+    if stat.S_ISLNK(k) or not stat.S_ISDIR(k): D("work/archive is a symlink or not a folder — archived work files cannot tell")
+    else: dirs.append(("work/archive",a))
+def frontmatter(p):
+    # O_NOFOLLOW and a regular-file check: a symlink is refused, never followed out of the repo.
+    st=os.lstat(p)
+    if stat.S_ISLNK(st.st_mode): return None,"is a symlink"
+    if not stat.S_ISREG(st.st_mode): return None,"is not a regular file"
+    if st.st_size>1048576: return None,"is over 1 MiB"
+    fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW)
+    with os.fdopen(fd,"rb") as f: raw=f.read()
+    try: lines=raw.decode("utf-8").splitlines()
+    except UnicodeDecodeError: return None,"is not UTF-8"
+    if not lines or lines[0].strip()!="---": return None,"has no frontmatter block"
+    end=next((i for i in range(1,len(lines)) if lines[i].strip()=="---"),None)
+    if end is None: return None,"has an unterminated frontmatter block"
+    try: fm=yaml.safe_load("\n".join(lines[1:end]))
+    except Exception: return None,"frontmatter is not valid YAML"
+    if not isinstance(fm,dict): return None,"frontmatter is not a mapping"
+    return fm,None
+for rel,d in dirs:
+    try: names=sorted(os.listdir(d))
+    except OSError: D(f"{rel}/ cannot be listed — work files cannot tell"); continue
+    for fn in names:
+        if not fn.endswith(".md") or fn=="README.md": continue
+        if not SAFE.match(fn):
+            D(f"{rel}/ holds a .md file whose name has characters outside [A-Za-z0-9._-] (not printed) — cannot tell"); continue
+        p=os.path.join(d,fn); f=f"{rel}/{fn}"
+        try: fm,why=frontmatter(p)
+        except OSError: fm,why=None,"could not be read"
+        if why: D(f"{f} {why} — cannot tell"); continue
+        st=fm.get("state")
+        if st not in ("open","closed"):
+            D(f"{f} has {'no state' if st is None else 'a state outside open/closed'} — cannot tell"); continue
+        due=fm.get("due")
+        if due is not None and due!="":
+            if isinstance(due,str) and re.match(r'^\d{4}-\d{2}-\d{2}\Z',due):
+                try: due=datetime.date.fromisoformat(due)
+                except ValueError: due=None
+            if type(due) is not datetime.date:
+                D(f"{f} has a due that is not a YYYY-MM-DD date — cannot tell"); continue
+        else: due=None
+        archived=(rel=="work/archive")
+        if st=="closed" or archived:
+            au=fm.get("audit")
+            if au is None or au=="":
+                D(f"{f} is {'closed' if st=='closed' else 'archived'} with an empty audit — no verifier report")
+            elif not isinstance(au,str) or os.path.isabs(au):
+                D(f"{f} has an audit that is not a repo-relative path — no verifier report")
+            else:
+                t=os.path.realpath(os.path.join(repo,au))
+                if not (t.startswith(repo+os.sep) and os.path.exists(t)):
+                    D(f"{f} has an audit naming a path that does not exist in the repo — no verifier report")
+        if st=="closed" and not archived: D(f"{f} is state closed outside work/archive/ — archive it")
+        if st=="open" and archived: D(f"{f} is state open inside work/archive/")
+        if st!="open": continue
+        g=subprocess.run(["git","-C",repo,"log","-1","--format=%ct","--",f],capture_output=True,text=True,timeout=60)
+        if g.returncode!=0:
+            D(f"{f} — git log failed (exit {g.returncode}), its age cannot tell"); continue
+        ct=g.stdout.strip()
+        if not ct:
+            I(f"open work file {fn} — uncommitted")
+        else:
+            age=now-int(ct); days=int(age//86400)
+            I(f"open work file {fn} — last commit {days} days ago")
+            if age>stale*86400: D(f"{f} is open and its last commit is {days} days old (stale after {stale}) — update it or close it")
+        if due is not None and due<today: D(f"{f} is open and past its due date")
+print("END")
+PY
+)"; rc=$?
+  if [ "$rc" -ne 0 ] || [ "$(printf '%s\n' "$out" | tail -1)" != END ]; then
+    drift "$n: work-file check could NOT run (exit $rc; PyYAML missing, runuser or python3 failed?) — work files are unknown, not clean"
+    return 0
+  fi
+  # Never zero iterations: an output without its END line already failed closed just above.
+  while IFS= read -r l; do
+    case "$l" in
+      D$'\t'*) drift "$n: ${l#D$'\t'}" ;;
+      I$'\t'*) echo "  [info] $n: ${l#I$'\t'}" ;;
+      END) : ;;
+      *) drift "$n: work-file check printed an unexpected line — unknown, not clean" ;;
+    esac
+  done <<< "$out"
+  return 0
+}
+
+
 check_brain(){ # <user> <repo>
   local u="$1" r="$2" n; n="$(basename "$r")"
   echo "== $n =="
@@ -561,13 +683,16 @@ check_brain(){ # <user> <repo>
     # A path may name a sibling repo (`<sibling-repo>/decisions/x.md`), so resolve it against the
     # workspace too — the same two bases check 7 uses. Resolving against the brain only reported a
     # present file as missing, and a session "fixed" it by repointing a correct path (2026-10-16).
+    # A path with a placeholder (`clients/<slug>/notes.md`) is a pattern, not a file: it is matched
+    # whole and dropped, as check 7 does. Matching without < > used to report its tail, "/notes.md".
     while IFS= read -r f; do
       [ -e "$r/$f" ] || [ -e "$(dirname "$r")/$f" ] || drift "$n: ~/CLAUDE.md bootstrap names a missing file: $f"
-    done < <(perl -0777 -pe 's/<!--.*?-->//gs' "$hc" 2>/dev/null | grep -oE '[A-Za-z0-9_/.-]+\.md' | grep -v '^CLAUDE.md$' | sed "s#.*kb-agent-[A-Za-z0-9-]*/##" | sort -u)
+    done < <(perl -0777 -pe 's/<!--.*?-->//gs' "$hc" 2>/dev/null | grep -oE '[A-Za-z0-9_/.<>-]+\.md' | grep -v '[<>]' | grep -v '^CLAUDE.md$' | sed "s#.*kb-agent-[A-Za-z0-9-]*/##" | sort -u)
   fi
 
   # 7) Referenced paths exist. Vocabulary-free and self-maintaining: renames/removals self-report.
-  #    Active docs only — decisions/, handoffs/ and memory/ are history and may cite removed files.
+  #    Active docs only — decisions/, handoffs/ and memory/ are history and may cite removed files;
+  #    work/ cites other repos by design and is checked by check_work (step 7c).
   # NB: capture to a variable — piping into the loop would run `drift` in a subshell and lose
   # the failure count (a fail-open the first version of this check actually had).
   local refbad; refbad="$(MD_BASE="$(dirname "$r")" REPO="$r" python3 - "$u" <<'PY'
@@ -589,7 +714,9 @@ except Exception as e:
 if not files:
     print(f"{n}: reference check found no .md files at all — unknown, not clean")
     sys.exit(0)
-skip=("decisions/","handoffs/","memory/")
+# work/ (2026-12-22): work files and their verifier reports cite paths in other repositories by design,
+# and they have a pass of their own (check_work).
+skip=("decisions/","handoffs/","memory/","work/")
 # Backticked candidates must contain a '/': a bare `SKILL.md` or `ui.json` in prose names a
 # kind of file, not a link to one. Markdown links are checked as written.
 pat=re.compile(r'\]\(([^)\s#][^)\s]*)\)|`([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+\.(?:md|json|tsv|sh|py|service|timer))`')
@@ -624,7 +751,8 @@ PY
   #     not rot. A dormant agent may appear in an active doc; it may not appear in the present tense.
   #
   #     Scope is active prose only. decisions/, memory/ and archive/ are history by definition and a
-  #     record that could not name a dormant agent would be useless.
+  #     record that could not name a dormant agent would be useless. work/ is skipped too (2026-12-22):
+  #     its files are a log of who did what, and it has its own pass (check_work).
   if [ -n "${DORMANT_AGENTS// /}" ]; then
     local stale
     stale="$(REPO="$r" DORM="$DORMANT_AGENTS" python3 - "$u" <<'PY'
@@ -640,7 +768,8 @@ try:
     files=_p.stdout.split()
 except Exception as e:
     print(f"{n}: dormant-actor check could NOT run ({type(e).__name__}) — unknown, not clean"); sys.exit(0)
-skip=("decisions/","memory/","archive/","CHANGELOG")
+# work/ (2026-12-22): prefix match, so work/archive/ is NOT covered by "archive/" — listed on its own.
+skip=("decisions/","memory/","archive/","CHANGELOG","work/")
 # Tense/status markers. Small, and about grammar rather than technology, which is why it is allowed
 # to be a literal list: it does not need maintaining when the fleet changes.
 PAST=re.compile(
@@ -668,6 +797,9 @@ PY
       while IFS= read -r l; do [ -n "$l" ] && drift "$l"; done <<< "$stale"
     fi
   fi
+
+  # 7c) Work files (see check_work). After the dormant bail-out above: a frozen brain has no open work.
+  check_work "$u" "$r"
 
   # 8) PER-AGENT INSTALLED ARTIFACTS. installed.manifest only covers root-installed paths, but
   #    provision-agent also materialises two per-agent files as REAL COPIES — deliberately, so they do
@@ -981,7 +1113,14 @@ updates=0
 # said 0, and "0 upgradable (0 security)" is indistinguishable from "fully patched". Exit 0, healthchecks
 # pinged OK, and the security-update detector was dead behind a green dead-man's switch. Proven on
 # 2026-08-23 with stub binaries. Now: cannot tell => drift.
-apt-get update -qq >/dev/null 2>&1 || true
+#
+# The refresh is the same question one step earlier (2026-12-16): with a source down, plain `apt-get
+# update` exits 0 with a warning and `apt list` happily counts from the old lists, so the guard below
+# cannot see it. Error-Mode=any makes a partial failure a failure. Tried twice, because apt's own timer
+# may hold the lock or a mirror may blip for a moment.
+_aptrefresh(){ apt-get update -qq -o APT::Update::Error-Mode=any >/dev/null 2>&1; }
+_aptrefresh || { sleep 60; _aptrefresh; }; _aptrc=$?
+[ "$_aptrc" -eq 0 ] || drift "updates: apt-get update failed (rc=$_aptrc) — the count below is from an older package list"
 _aptlist="$(apt list --upgradable 2>/dev/null)"; _aptrc=$?
 if [ "$_aptrc" -ne 0 ]; then
   drift "updates: 'apt list --upgradable' failed (rc=$_aptrc) — the OS update count is UNKNOWN, not zero"
@@ -995,6 +1134,7 @@ reboot=no; [ -f /var/run/reboot-required ] && reboot=yes
 # still pending it's worth flagging). upgradable-count and reboot-required are REPORTED, not alarmed
 # (non-security is low-urgency; the reboot is deferred by choice and Livepatch covers the kernel).
 [ "${sec:-0}" -gt 0 ] && updates=1
+UPDATE_NAMES="$(printf '%s\n' "$_aptlist" | grep -i -E 'security|-esm-' | sed 's#^#security update: #; s#/.*##')"
 os="OS: ${upg} upgradable (${sec} security), reboot-required=${reboot}"
 
 # --- Dokploy (running version vs latest GitHub release) ---
@@ -1013,6 +1153,7 @@ elif [ -z "$latest" ]; then
   dok="$dok (latest unknown)"
 elif [ "$cur" != "$latest" ]; then
   dok="$dok -> ${latest} UPDATE AVAILABLE"; updates=1
+  UPDATE_NAMES="$UPDATE_NAMES"$'\n'"Dokploy release: $latest"
 else
   dok="$dok (latest ${latest})"
 fi
@@ -1035,12 +1176,41 @@ if [ "$FAILS" -gt 0 ]; then
 fi
 echo "$report"
 
+# One message for each new finding, no repeats (2026-12-16; agentic-monitor has the same rule).
+# healthchecks notifies only when the check changes state, so on a check already red — one pending
+# release is enough — new drift and new security updates used to arrive unseen. The
+# names told last time are kept: each finding's text without its counts, each package, the release. Only
+# the figures that move by themselves are left out (commits, days, exit codes, line numbers, the index size), never every
+# digit: a branch fix-142 beside fix-141, or the next version, is a new finding. When
+# one of today's is not among them, a success goes first, so the /fail changes the state and is sent.
+#
+# The unit names the file (DIVERGENCE_TOLD_FILE, in agentic-divergence-check.service). A run by hand
+# has none: it neither compares nor remembers, so it cannot swallow tomorrow's message.
+TOLD_FILE="${DIVERGENCE_TOLD_FILE:-}"
+[ -z "$TOLD_FILE" ] || mkdir -p "$(dirname "$TOLD_FILE")"
+names="$( { printf '%s' "$DRIFT_NAMES" | sed -E 's/[0-9]+ (commit|days? old|variants|more line|of the)/N \1/g; s/\((rc=|git ls-files exit )[0-9]+/(\1N/g; s/:[0-9]+ names dormant/:N names dormant/; s/index is [0-9]+B \/ [0-9]+ lines/index is NB \/ N lines/'; printf '%s\n' "$UPDATE_NAMES"; } | grep . | sort -u)"
+new=""
+if [ -n "$TOLD_FILE" ]; then
+  # A missing file (first run) means nothing was told yet, so every name is new.
+  new="$(grep -vxF -f <(cat "$TOLD_FILE" 2>/dev/null) <<< "$names" | grep .)"
+fi
+
 suffix=""; { [ "$updates" = 1 ] || [ "$FAILS" -gt 0 ]; } && suffix="/fail"
 # `|| true` on the delivery is deliberate and stays: a failed ping must not abort a run that has
 # already done its work. But an undelivered report used to be indistinguishable from a delivered one,
 # so the outcome is now stated on stdout, where the journal keeps it.
-if curl -fsS -m 15 --data-raw "$report" "${UPDATE_HC_URL}${suffix}" -o /dev/null; then
+told=1; green=""
+if [ -n "$new" ]; then
+  if curl -fsS -m 15 --retry 3 --data-raw "changed: $(head -c 1500 <<< "$new")" "$UPDATE_HC_URL" -o /dev/null
+  then green=1; else told=0; fi
+fi
+# With --retry too: after the success above, a lost /fail would leave the check green for a whole day.
+if curl -fsS -m 15 --retry 3 --data-raw "$report" "${UPDATE_HC_URL}${suffix}" -o /dev/null; then
   echo "$(date -Is) report delivered${suffix:+ (as failure)}"
+  # Remembered only when both pings arrived; otherwise tomorrow's run tells it again.
+  if [ -n "$TOLD_FILE" ] && [ "$told" = 1 ]; then (umask 077; printf '%s\n' "$names" > "$TOLD_FILE"); fi
+elif [ -n "$green" ]; then
+  echo "$(date -Is) WARNING: report NOT delivered after its 'changed' ping was — the check now reads GREEN although the findings above are open; tomorrow's run tells them again" >&2
 else
   echo "$(date -Is) WARNING: report NOT delivered — healthchecks ping failed; the dead-man's switch will notice the missed beat" >&2
 fi

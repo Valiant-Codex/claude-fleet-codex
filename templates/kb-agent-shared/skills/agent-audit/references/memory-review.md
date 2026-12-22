@@ -7,7 +7,7 @@ tags:
 - agent-audit
 - memory
 status: active
-timestamp: 2026-11-10T00:00:00Z
+timestamp: 2026-12-22T00:00:00Z
 ---
 # Full review of the runtime memory store
 
@@ -110,5 +110,6 @@ was copied first, what is not touched and why. Apply only on his go.
 
 ## 6. Close the loop
 
-Anything deferred (live work, a check not yet made) becomes one WIP memory with its closing condition,
-retired by the session that finishes it (`policies/memory-policy.md`).
+Anything deferred becomes a row in a work file when it is work (`work-files`), or one episodic memory
+that states what retires it when it is a fact to carry (a check due on a date, a question for <OWNER>);
+the session that finishes it retires it (`policies/memory-policy.md`).

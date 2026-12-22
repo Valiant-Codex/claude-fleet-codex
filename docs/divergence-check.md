@@ -17,7 +17,7 @@ Per agent brain:
   confirm gates, the untrusted-content rule, the autonomous-OK list); no `SOUL.md`/`OPERATING.md`
   survives from the pre-0.7.0 split. There is no byte budget (see the index read limit below).
 - **Frontmatter is real metadata** — it parses as YAML, and every `type` is drawn from the closed
-  ten-value vocabulary in `knowledge-governance-workflow`, everywhere except the documented
+  eleven-value vocabulary in `knowledge-governance-workflow`, everywhere except the documented
   exemptions (`CLAUDE.md`, `memory/auto/**`, `output-styles/**`, and `skills/synced/**`, where the
   harness writes the account's claude.ai skills). Fails *closed*: with PyYAML missing it reports that it
   could not validate rather than passing. Note what it does **not** do — it never checks `type`
@@ -28,7 +28,7 @@ Per agent brain:
   `skills/`. (Absent or dangling is exactly when skills are invisible, so both are failures.)
 - **Every symlink resolves** — catches a fleet-common skill renamed in the shared layer.
 - **The live entry point** — `~/CLAUDE.md` resolves to the brain's root `CLAUDE.md`, and every file
-  that bootstrap names exists.
+  that bootstrap names exists (a path with a `<placeholder>` in it is a pattern, not a file).
 - **Clone agrees with origin** — a failed fetch, a branch with **no upstream** (both used to read as
   "in sync" — a fail-open), anything unpushed (a silently failing push) and anything behind (a repo
   the sync has been skipping) are each reported distinctly.
@@ -83,11 +83,24 @@ Per agent brain:
   forgot to re-install" — not "installed from somewhere unreviewed", which is why the manifest's
   recorded source path is itself asserted to be a clone this checker audits.
 - **References resolve** — every relative path referenced in active Markdown exists. Renames self-report.
+  `work/` is skipped here and in the dormant-actor pass: work files and their reports cite other repos
+  and name actors by design, and they have a pass of their own.
+- **Work files** — each brain's `work/` (the [`work-files`](skills.md) skill): `[info]` for every open
+  file and the days since its last commit; drift for a file open past its `due`, open with no commit for
+  7 days (`WORK_STALE_DAYS`), closed or archived without an existing `audit` report, with `state`
+  disagreeing with its folder, or unreadable (bad YAML, no or unknown `state`, a `due` that is not a
+  date, a symlink, an unsafe name) — "cannot tell", never clean. The files are written by an
+  unprivileged session and the report is sent on, so this pass runs **as the agent** (`python3 -I`,
+  empty environment), follows no symlink, executes nothing from a file, and prints only file names and
+  fixed words, never a title. Evidence commands written in a work file are deliberately **not** re-run:
+  the check runs as root and would execute text an agent wrote.
 - **Roster vs reality** — the declared fleet and the brains on disk agree, in both directions.
 
 Below the structural checks sits a clearly-labeled **updates section** (pending OS security updates,
 Dokploy releases) — deliberately vocabulary-bound, because there is no vocabulary-free way to ask "is
-there an update".
+there an update". The package lists are refreshed with `APT::Update::Error-Mode=any` and one retry: with
+a source down, plain `apt-get update` exits 0 and the count comes from old lists, so a refresh that
+fails is drift (0.15.0).
 
 ## The design rule: invariants, not vocabulary
 
@@ -119,8 +132,19 @@ Two deliberate choices: `SuccessExitStatus=1` in the unit, so **drift does not m
 (agentic-monitor pages on failed units, and a stale doc link must never wake anyone at 3am); instead
 the check pings its own healthchecks.io check (`UPDATE_HC_URL` in `/etc/agentic-monitor.env`) daily,
 **with the actual drift findings in the ping body** — the alert message answers "what broke" without a
-journal trip. A real malfunction — any other non-zero exit — still fails the unit loudly. (An earlier
+journal trip. A real malfunction — any other non-zero exit — still fails the unit loudly, and so does a
+run that hangs (`TimeoutStartSec`). (An earlier
 arrangement ran a separate weekly `agentic-update-check` digest; it was folded in, because a weekly
 digest gave every finding up to seven days of silence.)
+
+**One message for each new finding, no repeats** (0.15.0). healthchecks.io notifies only on a change of
+state, so on a check already red — one pending release is enough — new drift and new security updates
+used to arrive unseen. The unit names a file (`DIVERGENCE_TOLD_FILE`, `/var/lib/agentic/divergence-told`)
+that keeps what the last report told: each finding without its counts, each package with a security
+update, the release. Something not in it sends a success (`changed: …`) before the `/fail`. Only the
+figures that move by themselves are left out (commits, days, exit codes, line numbers, the index size),
+never every digit: a file `fix-142` beside `fix-141`, or the next version, is a new finding. A run by
+hand has no such file: it neither compares nor remembers. Fixture tests: `tests/divergence-report.test.sh`
+and `tests/divergence-work-files.test.sh` in `infra`.
 
 **Get it clean, then keep it clean.** A check that always reports something trains you to ignore it.

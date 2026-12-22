@@ -54,6 +54,16 @@ body. The root-agent's own shared clone is read-only (its token 403s on push).
 > paragraph does not apply: author in your own clone and push with
 > your own token. Pick one and write it down; the failure mode is an agent that assumes the other
 > arrangement and silently 403s.
+>
+> Either way, **never edit through `shared/`**: it is the main checkout every agent reads live and
+> kb-sync keeps current. Work in a linked worktree of that clone (`git -C <clone> fetch -q && git -C
+> <clone> worktree add --no-track ../kas-wt-<topic> -b <branch> origin/main`), commit there, land with
+> `git push origin HEAD:main` (rejected: fetch, rebase, push again), and remove the worktree and branch
+> only when `git rev-list origin/main..HEAD` is empty. An uncommitted edit left in the main checkout
+> blocks kb-sync's ff-only pull on that repo silently and indefinitely.
+>
+> And no agent writes a handoff into `kb-agent-shared`: handoffs are relayed in chat or kept in a
+> ledger repo no agent auto-loads (the Claude Fleet Codex docs, `multi-agent-governance.md`).
 
 ## Procedure
 

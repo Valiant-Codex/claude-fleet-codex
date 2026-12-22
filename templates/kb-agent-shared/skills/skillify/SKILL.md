@@ -10,7 +10,7 @@ tags:
 - lifecycle
 - fleet
 status: active
-timestamp: 2026-11-10T00:00:00Z
+timestamp: 2026-12-22T00:00:00Z
 ---
 # Skillify
 
@@ -90,9 +90,13 @@ already has one is the shadowing `skills-policy.md` guardrail 8 warns about.
 - **Found → update.** Read the `SKILL.md` and its history before asking anything. For a shared skill
   run `git log -p -- skills/<name>` inside `kb-agent-shared`: in your own repo that path is a symlink
   and shows only the commit that added it. Interview on what works and what does not (same rule as
-  create), then edit in place, validate, commit, push and give the link. If behavior changed
+  create), then edit, validate, commit, push and give the link. If behavior changed
   materially, say so in the commit. Only the privileged agent writes `shared/skills/`; any other agent
-  hands the approved summary to it through <OWNER>.
+  hands the approved summary to it through <OWNER>. **A shared skill is never edited in place:**
+  `shared/` is the main checkout of `kb-agent-shared`, which every agent reads live and kb-sync pulls.
+  Create or update it in your own `kb-agent-shared` worktree and land it with
+  `git push origin HEAD:main` (`fleet-conduct.md`), leaving that main checkout clean. Your own
+  `skills/` are committed in place.
 - The commit **is** the review gate; <OWNER> can veto or roll back via git history. The approved
   summary comes before the diff review; it does not replace it.
 - **Retire:** mark `status: superseded` with a top banner pointing to the replacement (keep it in place

@@ -73,12 +73,22 @@ fail(){ log "ERROR: $*"; RC=1; }
 # "mirror: no changes" every night while durability is silently OFF — the same hole
 # agentic-monitor closed on 2026-07-26. Explicit PATH, no profile, no rc.
 AGENT_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-run(){ runuser -u "$U" -- env PATH="$AGENT_PATH" bash --noprofile --norc -c "$1"; }
+# The lock (descriptor 9, below) stays with this script: no command of the agent gets it.
+run(){ runuser -u "$U" -- env PATH="$AGENT_PATH" bash --noprofile --norc -c "$1" 9<&-; }
 
 # Conservative secret pattern set. False positives are cheap (a skipped night + a look);
-# a committed credential is not.
-SECRET_RE='BEGIN [A-Z ]*PRIVATE KEY|oauth_token|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer [A-Za-z0-9._~+/-]{25,}|(password|passwd|api[_-]?key|secret|token)[[:space:]]*[:=][[:space:]]*[^[:space:]"'"'"']{12,}'
-scan(){ grep -rilE "$SECRET_RE" "$1" 2>/dev/null; }   # prints offending files, if any
+# a committed credential is not. Anthropic, OpenAI and Google keys have their own shapes since
+# 2026-12-16: the plain `sk-` one stops at the hyphen in `sk-ant-…`. They ask nothing of the character
+# before them, so a key in JSON, in a URL or in a coloured log is seen too.
+# Tests: tests/memory-mirror-secrets.test.sh
+SECRET_RE='BEGIN [A-Z ]*PRIVATE KEY|oauth_token|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-(proj|svcacct|admin)-[A-Za-z0-9_-]{32,}|AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer [A-Za-z0-9._~+/-]{25,}|(password|passwd|api[_-]?key|secret|token)[[:space:]]*[:=][[:space:]]*[^[:space:]"'"'"']{12,}'
+# The same words as they stand in Markdown, JSON, YAML and env files: a longer name, quotes, backticks, bold,
+# escapes. A value that starts with / or ~ is a path to a secret, not one, unless it is quoted with no other / or dot in it. A heuristic for the shapes a
+# memory is written in, not a parser: on 2026-12-16 it matched nothing in the reference deployment's memories. Known limits, accepted: a quoted secret
+# shaped like a path, and prose with other words between the label and its colon.
+SECRET_RE="$SECRET_RE"'|(password|passwd|api[ _-]?key|secret|token)( key)?[A-Za-z0-9_*`-]{0,20}\\*["'"'"'`]?[[:space:]]*[:=][*]*[[:space:]]*[*`]*\\*["'"'"'`]?[^[:space:]"'"'"'`/~*\\][^[:space:]"'"'"'`]{11,}'
+SECRET_RE="$SECRET_RE"'|(password|passwd|api[ _-]?key|secret|token)( key)?[A-Za-z0-9_*`-]{0,20}\\*["'"'"'`]?[[:space:]]*[:=][*]*[[:space:]]*[*`]*\\*["'"'"']([^[:space:]"'"'"'/~][^[:space:]"'"'"']{11,}|[/~][^[:space:]"'"'"'/.]{11,})'
+scan(){ grep -rilE "$SECRET_RE" "$1"; }   # prints offending files, if any; exits above 1 when it could not scan
 
 # `getent | cut` exits with cut's status, always 0, so this `||` branch was dead: a roster typo
 # reached the brain-repo check instead and reported the misleading "brain repo not found". Ask getent directly.
@@ -101,13 +111,22 @@ AUTOMEM="$HOME_DIR/.claude/projects/-home-$U/memory"
 
 # ---------- Phase A: mirror (deterministic) ----------
 if [ -d "$AUTOMEM" ]; then
-  hits="$(scan "$AUTOMEM")"
-  if [ -n "$hits" ]; then
-    fail "secret-like content in runtime auto-memory — NOT mirroring. Review (and rotate if real):"
-    echo "$hits" | sed 's/^/    /'
+  # What is pushed is what was scanned: a session may save a memory while this runs, so a private copy is
+  # taken first, scanned, mirrored and checked. It stays inside the agent's home, closed to the others, at one
+  # fixed path, so a copy left by a killed run goes at the next. rsync's 24 is a file that vanished meanwhile.
+  # One run at a time per agent: two would share the copy, and one would push what the other had not scanned.
+  exec 9<"$AUTOMEM" && flock -n 9 || { log "ERROR: another run is mirroring this memory — nothing done"; exit 1; }
+  COPY="${AUTOMEM%/memory}/.memory-mirror"; SNAP="$COPY/m"
+  trap 'run "rm -rf '"'$COPY'"'"' EXIT
+  run "rm -rf '$COPY' && mkdir -m 700 '$COPY' && { rsync -a --chmod=Du+rwx '$AUTOMEM/' '$SNAP/' || [ \$? = 24 ]; }" || { log "ERROR: the memory could not be copied"; exit 1; }
+  hits="$(scan "$SNAP" | sed "s#^$SNAP/#$AUTOMEM/#"; exit "${PIPESTATUS[0]}")"; scanrc=$?
+  if [ "$scanrc" -gt 1 ] || [ -n "$hits" ]; then
+    [ "$scanrc" -le 1 ] || fail "the secret scan FAILED (grep exit $scanrc) — NOT mirroring: what was not read is not clean"
+    [ -z "$hits" ] || fail "secret-like content in runtime auto-memory — NOT mirroring. Review (and rotate if real):"
+    [ -z "$hits" ] || echo "$hits" | sed 's/^/    /'
   else
     DEST="$BRAIN/memory/auto"
-    run "mkdir -p '$DEST' && rsync -a --delete '$AUTOMEM/' '$DEST/'" || fail "mirror rsync failed"
+    run "mkdir -p '$DEST' && rsync -a --delete '$SNAP/' '$DEST/'" || { log "ERROR: mirror rsync failed — nothing committed: what is in memory/auto was not scanned"; exit 1; }
     run "cd '$BRAIN' && git add memory/auto" || fail "mirror: git add failed"
     if run "cd '$BRAIN' && git diff --cached --quiet -- memory/auto"; then
       log "mirror: no changes"
@@ -152,7 +171,7 @@ if [ -d "$AUTOMEM" ]; then
     # push, THEN assert.
     #
     # Vocabulary-free: it counts files and looks for "(<filename>)" in the index. Nothing to maintain.
-    unr="$(unreachable "$AUTOMEM")"
+    unr="$(unreachable "$SNAP")"
     if [ "$unr" = "MEMORY.md" ]; then
       fail "no MEMORY.md in $AUTOMEM — every memory is unreachable to recall until an index exists"
     elif [ -n "$unr" ]; then
@@ -164,7 +183,7 @@ if [ -d "$AUTOMEM" ]; then
     # Both sides count through count_mem (archive/ and topic folders included, indexes excluded), so a
     # retirement or a move into a folder is not a drop (2026-11-08: the top-level-only count would have
     # failed the unit on every night after a retirement).
-    now_n="$( (cd "$AUTOMEM" && find . -name '*.md' | sed 's#^\./##') | count_mem)"
+    now_n="$( (cd "$SNAP" && find . -name '*.md' | sed 's#^\./##') | count_mem)"
     # Both sides must count the SAME SET. now_n excludes MEMORY.md; prev_n did not, so prev_n was
     # systematically now_n+1 and the guard fired on every night the count merely held steady. Also
     # `grep -c` prints 0 AND exits 1 on no matches, so `|| echo unknown` produced the two-line string

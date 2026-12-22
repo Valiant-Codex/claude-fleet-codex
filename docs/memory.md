@@ -35,8 +35,11 @@ Worse, a budget is read as a target: that fleet over-trimmed its curated memory 
 times by a session dutifully making a number go down. Report the total as a trend; assert the cliff.
 
 **Growth is managed by two rules, not a threshold.** Most of the index's growth is episodic — a
-handoff, a work in progress, a review round. So an episodic memory is written with the condition that
-closes it, and **the session that closes the work retires it in the same step**: the file moves into
+work in progress, a review round. Work that spans sessions does not belong there at all: it gets a work
+file in the brain's `work/`, checked by a separate verifier (the [`work-files`](skills.md) skill), and
+a handoff goes through the handoff channel ([`multi-agent-governance.md`](multi-agent-governance.md)).
+What is left is short-lived facts, so an episodic memory is written with the condition that
+retires it, and **the session that closes the work retires it in the same step**: the file moves into
 the store's `archive/` and its index line goes. Moving is required, because the nightly mirror fails on
 any memory listed in no index. Second, **the index lists topics, not memories**: rules, closed
 questions and action-triggered traps keep their own line, while memories specific to one product or

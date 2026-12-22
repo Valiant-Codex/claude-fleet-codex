@@ -8,7 +8,7 @@ tags:
 - github
 - canonical-brain
 status: active
-timestamp: 2026-07-10T00:00:00Z
+timestamp: 2026-12-22T00:00:00Z
 supersedes:
 - decisions/2026-07-03-openclaw-first-memory-stack.md
 - decisions/2026-06-28-memory-stack-design.md
@@ -95,10 +95,20 @@ ChatGPT/Claude Code/other runtime memories may help continuity, but they do not 
 ## Episodic memories close themselves (2026-11-08)
 
 The runtime's `MEMORY.md` index is read only up to its limit (200 lines or about 25 KB); what lies past
-it is not loaded. Most of its growth is episodic: a handoff, a work in progress, a review round. So:
+it is not loaded. Most of its growth is episodic: a work in progress, a review round. So:
 
-- **Write it with its end.** A handoff or WIP memory states, in its body, the condition that closes it
-  ("closed when X is live", "closed when <OWNER> decides Y").
+- **Work that spans sessions is a work file, not a memory (2026-12-22).** Its plan and state live in
+  `work/` of the agent's brain repo, checked by a separate verifier before approval and before closure
+  (skill `work-files`). In the reference deployment a memory was closed three times with steps unchecked
+  and a closing sentence that was not true; nothing read it but its author. A cross-agent handoff is not
+  a memory either: it goes through the fleet's handoff channel (the Claude Fleet Codex docs,
+  `multi-agent-governance.md`).
+- **What is still an episodic memory:** a short-lived fact a later session needs and no work file
+  carries — something to delete when a session ends, a measurement due on a date, a question waiting
+  for <OWNER>. Write it with its end: it states, in its body, what retires it ("retire when X is live",
+  "retire when <OWNER> decides Y").
+- **WIP memories already open when you adopt work files stay as they are** until their work ends. They
+  are not converted (the reference deployment's choice, 2026-12-22).
 - **The session that closes the work retires it, in the same step.** Move the file into the store's
   `archive/` and delete its index line. Moving is required: the nightly `memory-mirror` fails on any
   top-level memory with no index line. First copy into a standing memory anything still true that

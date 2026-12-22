@@ -74,6 +74,7 @@ kb-agent-<role>-<name>/
 ├── skills/             # <name>/SKILL.md per skill; shared ones are symlinks into shared/skills/
 ├── deploy/             # Tier-3 payload applied by provision-agent (topics.tsv, settings)
 ├── routines/           # optional: routine definitions, run by claude-routine once approved
+├── work/               # work files: one per multi-session piece of work; archive/, reports/
 ├── .mcp.json           # MCP structure only — secrets via ${ENV}. Decorative unless passed
 │                       #   explicitly with --mcp-config; see docs/context-budget.md
 └── shared/             # symlink → ../kb-agent-shared (sibling clone)

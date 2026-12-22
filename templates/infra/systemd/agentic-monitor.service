@@ -10,7 +10,7 @@ Type=oneshot
 # what happened on 2026-08-06: the 12:51:38 run started while the box was swap-thrashing
 # and never returned, so the memory alarm it would have raised never left the machine.
 # 120s: worst case is 2 HTTP checks at curl -m 8 plus the final ping at curl -m 15 --retry 3
-# (~60s), so a healthy run has ample headroom while a wedged one dies and shows up as a
+# (~60s), plus one more ping at -m 15 when a new problem has to be told (2026-12-16), so a healthy run has ample headroom while a wedged one dies and shows up as a
 # failed unit — and, because no ping went out, as a missed beat on healthchecks.io.
 TimeoutStartSec=120
 ExecStart=/usr/local/bin/agentic-monitor

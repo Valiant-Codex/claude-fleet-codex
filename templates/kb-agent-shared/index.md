@@ -24,7 +24,7 @@ Start with [`bootstrap.md`](bootstrap.md). Use this file only when you need to n
 - [`policies/`](policies/) — global policies that apply to every agent.
 - [`skills/`](skills/) — fleet-common skills, symlinked into every agent's `skills/`.
 - [`decisions/`](decisions/) — cross-agent / ecosystem decision records, including superseded history.
-- *(No `handoffs/` — since 2026-07-25 cross-agent handoffs are relayed by <OWNER> in chat, not stored here.)*
+- *(No `handoffs/` here, by design: everything in this repo reaches every agent through the sync. Cross-agent handoffs are relayed by <OWNER> in chat or kept in a ledger repo no agent auto-loads — the Claude Fleet Codex docs, `multi-agent-governance.md`.)*
 - [`templates/`](templates/) — reusable OKF templates for new documents.
 - [`archive/`](archive/) — historical material that should not be loaded by default.
 

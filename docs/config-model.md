@@ -100,6 +100,7 @@ It is simultaneously:
 | Curated settings / allowlist | `deploy/claude-settings.json` | **provision-agent** (real copy) |
 | Session wrapper + systemd unit | `infra` | **provision-agent** (root-owned) |
 | Routine definitions (optional) | `routines/` in the brain repo | kb-sync (inert); run only after root's `claude-routine approve`, scheduled by `enable` |
+| Work files (plan and state of multi-session work) | `work/` in the brain repo | kb-sync (inert); read daily by the divergence check as the agent, never executed |
 | Secrets (tokens/keys) | **never** | restored out-of-band ([`secrets.md`](secrets.md)) |
 | Per-session auto-approvals, session IDs, account state | **never** | volatile, stays on the box |
 | Routine approvals and run records | **never** | root-owned under `/var/lib/claude-routines`; a new box approves again |

@@ -395,61 +395,57 @@ session_id_live() {
 sid_newest_on_bridge() {
   local bridge="$1"
   [ -n "$bridge" ] || return 0
-  BR="${bridge#session_}" BR="cse_${BR#cse_}" PD="$PROJ_DIR" python3 - <<'PYEOF' 2>/dev/null || true
-import json, os, glob
-br = os.environ["BR"]; pd = os.environ["PD"]
-best = (None, None)   # (mtime, sessionId)
-for f in glob.glob(os.path.join(pd, "*", "*.jsonl")):
-    seen = False
-    try:
-        with open(f, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                if '"bridge-session"' in line:
-                    try:
-                        if (json.loads(line).get("bridgeSessionId") or "") == br:
-                            seen = True; break      # one file, one bridge — stop reading
-                    except Exception: pass
-    except Exception:
-        continue
-    if not seen: continue
-    # ORDER BY MTIME, NOT BY THE TIMESTAMP THE FILE DECLARES ABOUT ITSELF. This tree is writable
-    # by the agent whose resume we are choosing, so a self-declared field is an instruction from
-    # the data: a two-line file claiming a timestamp in 2099 used to win outright and be exec'd by
-    # cmd_run, verified against a fixture.
-    #
-    # BE CLEAR ABOUT WHAT THIS BUYS, because it is less than it looks. mtime defeats PRE-planting:
-    # a file dropped today cannot win a restart that happens after the real branch is appended to
-    # again. It does NOT defeat a file planted in the window before a restart, which gets mtime
-    # 'now' for free. That hole cannot be closed here — the tree belongs to the principal we would
-    # be defending against, and an injection with a shell can write topics.state directly anyway.
-    # So the real control is DETECTION, not prevention: every adoption cmd_run makes is appended
-    # to topics.rotated, and agentic-divergence-check reports adoptions it finds there. Do not
-    # add a guard here and call the class closed.
-    #
-    # It is also strictly cheaper — no timestamp parsing at all.
-    try: m = os.path.getmtime(f)
-    except Exception: continue
-    if best[0] is None or m > best[0]:
-        best = (m, os.path.basename(f)[:-6])
-print(best[1] or "")
-PYEOF
+  bridge="${bridge#session_}"
+  # ORDER BY MTIME, NOT BY THE TIMESTAMP THE FILE DECLARES ABOUT ITSELF. This tree is writable
+  # by the agent whose resume we are choosing, so a self-declared field is an instruction from
+  # the data: a two-line file claiming a timestamp in 2099 used to win outright and be exec'd by
+  # cmd_run, verified against a fixture.
+  #
+  # BE CLEAR ABOUT WHAT THIS BUYS, because it is less than it looks. mtime defeats PRE-planting:
+  # a file dropped today cannot win a restart that happens after the real branch is appended to
+  # again. It does NOT defeat a file planted in the window before a restart, which gets mtime
+  # 'now' for free. That hole cannot be closed here — the tree belongs to the principal we would
+  # be defending against, and an injection with a shell can write topics.state directly anyway.
+  # So the real control is DETECTION, not prevention: every adoption cmd_run makes is appended
+  # to topics.rotated, and agentic-divergence-check reports adoptions it finds there. Do not
+  # add a guard here and call the class closed.
+  bridge_rows | BR="cse_${bridge#cse_}" LC_ALL=C awk -F'\t' '
+    $3 == ENVIRON["BR"] && (sid == "" || $1 + 0 > best) { best = $1 + 0; sid = $2 } END { print sid }'
 }
-# The bridge a topic is on, taken from disk for a given sessionId.
+# The bridge a topic is on, taken from disk for a given sessionId: the LAST one its transcript names.
 bridge_of_sid() {
   local sid="$1"
   [ -n "$sid" ] || return 0
-  SID="$sid" PD="$PROJ_DIR" python3 - <<'PYEOF' 2>/dev/null || true
-import json, os, glob
-sid = os.environ["SID"]; pd = os.environ["PD"]
-for f in glob.glob(os.path.join(pd, "*", sid + ".jsonl")):
-    br = ""
-    with open(f, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            if '"bridge-session"' in line:
-                try: br = json.loads(line).get("bridgeSessionId") or br
-                except Exception: pass
-    print(br); break
-PYEOF
+  bridge_rows "$sid" | SID="$sid" LC_ALL=C awk -F'\t' '
+    $2 == ENVIRON["SID"] && $1 + 0 >= best { best = $1 + 0; br = $3 } END { print br }'
+}
+# What the transcripts say about bridges: mtime<TAB>sessionId<TAB>bridge, in file order, a row repeating
+# the one above left out. With a <sid> only that conversation's file is read, without one all of them.
+# Every bridge a file names is kept: one file has named one bridge at most so far (212 files,
+# 2026-12-16), but nothing in the runtime promises it.
+#
+# grep picks the lines and python parses only those: reading every line of every transcript in python cost
+# 1.6 s a pass, and `list --json` made one pass per topic (8 s for four topics, 18 s for eleven). So
+# cmd_list_json takes all the rows once, in BRIDGE_ROWS, and both functions above answer from them.
+bridge_rows() {  # bridge_rows [<sid>]
+  if [ -n "${BRIDGE_ROWS+set}" ]; then printf '%s\n' "$BRIDGE_ROWS"; return 0; fi
+  local files
+  if [ $# -gt 0 ]; then files=("$PROJ_DIR"/*/"$1".jsonl); else files=("$PROJ_DIR"/*/*.jsonl); fi
+  # A glob that matches nothing stays literal, and -s keeps grep quiet about it. xargs: no limit on how many.
+  { printf '%s\0' "${files[@]}" | LC_ALL=C xargs -0 grep -saHZF -- '"bridge-session"' || true; } \
+    | python3 -c '
+import json, os, sys
+last = None
+for row in sys.stdin.buffer:
+    path, _, line = row.partition(b"\0")
+    try:
+        bridge = json.loads(line.decode("utf-8", "replace")).get("bridgeSessionId")
+        if bridge and isinstance(bridge, str) and not set(bridge) & set("\t\r\n") and (path, bridge) != last:
+            last = (path, bridge)
+            print(repr(os.path.getmtime(path)), os.path.basename(os.fsdecode(path))[:-6], bridge, sep="\t")
+    except Exception:
+        continue
+' 2>/dev/null || true
 }
 
 # Live Remote Control bridge id from the running claude's session file.
@@ -576,7 +572,8 @@ cmd_list() {
 # fails yields `status: unknown` for every topic plus a `warning` — never a silent "idle".
 cmd_list_json() {
   require_systemd
-  local tmp agents k
+  local tmp agents k BRIDGE_ROWS
+  BRIDGE_ROWS="$(bridge_rows)"   # one reading of the disk for every topic below
   tmp="$(mktemp)"
   for k in $(all_keys); do
     printf '\x1e%s\n' "$k"                     # record separator + key, then the porcelain block
@@ -1368,19 +1365,21 @@ cmd_run() {
 # Remote Control reconnect, and keeps running locally with Remote Control OFF — alive, so
 # Restart=always never fires, and unreachable. The old boot unit was, by accident, the late-boot
 # retry that hid this. This is a readiness gate, not a reachability check: it asks "is there a
-# network and does the API host answer at all" (any HTTP status counts — the root path is a 404),
+# network and does the API host answer at all" (any HTTP status counts — the root path is a 404 —
+# but not 000, which is what curl prints when nobody answered; until 2026-12-16 that passed too),
 # never "is my bridge alive", which decision 3 of 2026-08-06 forbids. Fails CLOSED: on timeout it
 # logs and proceeds, so a topic is never parked on a probe.
 wait_network() {
-  local key="$1" i=0 max="${CLAUDE_TOPIC_NET_WAIT:-120}" code
+  local key="$1" i=0 max="${CLAUDE_TOPIC_NET_WAIT:-120}" code t0
   while [ "$i" -lt "$max" ]; do
+    t0="$SECONDS"                          # a probe that hangs takes up to 5 s: count it
     if getent hosts api.anthropic.com >/dev/null 2>&1; then
       code="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' https://api.anthropic.com/ 2>/dev/null || true)"
       case "$code" in
-        [0-9][0-9][0-9]) [ "$i" -gt 0 ] && err "note: network reachable after ${i}s — starting '$key'"; return 0 ;;
+        [1-5][0-9][0-9]) [ "$i" -gt 0 ] && err "note: network reachable after ${i}s — starting '$key'"; return 0 ;;
       esac
     fi
-    sleep 3; i=$((i + 3))
+    i=$((i + SECONDS - t0)); sleep 3; i=$((i + 3))
   done
   err "warning: api.anthropic.com not reachable after ${max}s — starting '$key' anyway. If Remote Control comes up OFF, '$PROG restart $key' once the network is back."
   return 0

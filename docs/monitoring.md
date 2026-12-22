@@ -14,7 +14,11 @@ alert.
 
 - all ok → ping `<HC_URL>` (heartbeat)
 - problem, 1st cycle → ping `<HC_URL>` with a "pending" body (no alarm yet — hysteresis)
-- problem, 2nd consecutive cycle → ping `<HC_URL>/fail` with the detail → healthchecks alerts you
+- problem, 2nd consecutive cycle → ping `<HC_URL>`, then `<HC_URL>/fail` with the detail →
+  healthchecks alerts you
+- the same problems again → one quiet `/fail` per cycle (already told: no new message)
+- **a new problem while already red** → a success (`changed: …`) and then the `/fail`, so you are told
+  (see below)
 - **urgent** problem → `/fail` on **first** detection, no hysteresis (see below)
 - script/timer/box/network dead → no ping at all → healthchecks alerts on the missed heartbeat
 
@@ -36,6 +40,17 @@ Two properties keep it trustworthy:
   swap may not get there — the check that waits politely is the one that never fires.
 - **Fail-safe** — the alert path lives *off* the box (healthchecks.io → Telegram/your channel), so it
   works precisely when the box doesn't.
+- **One message for each new problem, no repeats** (0.15.0). healthchecks.io notifies only when a check
+  *changes* state, so a second problem on a check already red used to reach nobody. The state file now
+  keeps the problem names seen last cycle and those already told, without the figures that move by
+  themselves (disk %, minutes): `disk:95%` → `disk:96%` is the same problem, a second failed unit is a
+  new one. A confirmed name not told yet sends a success and then the `/fail`, so your channel shows an
+  "up" just before the new "down". A new problem whose pings were not delivered is sent again next
+  cycle. A fault that changes name every cycle (a crash loop) is alarmed once at its third cycle in a
+  row.
+- **It says when it could not look.** Each per-agent check ends with a marker; when a check run as an
+  agent does not reach its end (a removed user, PAM, a roster typo), the agent is reported as
+  `agent-check-failed[<agent>]` instead of reading as "every topic active" (0.15.0).
 
 And one property it does **not** have. "Every agent's topic sessions active" means the systemd units
 are running — it does **not** mean the Remote Control bridges are reachable. That failure is
@@ -64,12 +79,14 @@ MONITOR_HTTP_CHECKS="traefik=http://localhost:80 dokploy=http://localhost:3000"
 
 ## Operating it
 
-- **Test detection, no ping:** `sudo agentic-monitor --dry-run`.
+- **Test detection, no ping:** `sudo agentic-monitor --dry-run` (it leaves the alarm state alone too).
+- **Fixture tests:** `bash tests/agentic-monitor.test.sh` in `infra`, with stubs for every tool that
+  reads the host and for curl.
 - **Test the alert chain** without putting `HC_URL` (a capability URL) on a command line:
   `sudo bash -c 'u=$(sed -n "s/^HC_URL=//p" /etc/agentic-monitor.env) && curl -fsS --data-raw test "$u/fail" >/dev/null && curl -fsS "$u" >/dev/null && echo sent'`.
   `--dry-run` prints `<HC_URL>`, never the URL (0.13.0; before that it printed it in full).
 - **When it fires:** read the Telegram body — on a `/fail` it names what broke
-  (`containers:…`, `disk:92%`, `topics-down[<agent>]:…`, `user-units[<agent>]:…`, `kb-sync:stale(50m)`, `failed-units:…`). A
+  (`containers:…`, `disk:92%`, `topics-down[<agent>]:…`, `user-units[<agent>]:…`, `agent-check-failed[<agent>]`, `kb-sync:stale(50m)`, `failed-units:…`). A
   **missed heartbeat** (no body) means the box/Docker/network/monitor is down — inspect the host
   directly.
 - **Silence known noise:** add substrings to `MONITOR_EXCLUDE_CONTAINERS` / `MONITOR_EXCLUDE_UNITS` so a

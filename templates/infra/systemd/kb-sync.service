@@ -5,4 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# A oneshot has no limit of its own: a run that hangs would stay "activating", the timer would never
+# fire again and nothing would report it. A run takes about a minute; past this it becomes a failed
+# unit, which agentic-monitor reports.
+TimeoutStartSec=600
 ExecStart=/usr/local/bin/kb-sync

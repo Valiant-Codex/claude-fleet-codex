@@ -7,7 +7,11 @@
 # local checks, then pings healthchecks.io:
 #   - all ok            -> ping <HC_URL>              (heartbeat)
 #   - problem, 1st time -> ping <HC_URL> (body notes it, no alarm yet — hysteresis)
-#   - problem, 2nd time -> ping <HC_URL>/fail (body = detail)   -> healthchecks alarms you
+#   - problem, 2nd time -> ping <HC_URL>, then <HC_URL>/fail (body = detail) -> healthchecks alarms you
+#   - same problems     -> ping <HC_URL>/fail           (already told: the check stays red, no message)
+#   - one more, new     -> like a 2nd time. healthchecks notifies only when the check CHANGES
+#                          state, so a new problem on a red check needs the green ping first
+#                          (until 0.15.0 it was sent as one more /fail and nobody was told)
 #   - script/timer/box/network dead -> no ping at all -> healthchecks alarms on missed beat
 # Fail-safe by design: silence is the alarm. Keep this script trivial.
 #
@@ -44,7 +48,7 @@ ROSTER_FILE="${ROSTER_FILE:-/usr/local/share/agentic/fleet-agents}"
 AGENT_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 problems=()
-urgent=0        # set by any check that must alarm on first detection, skipping the hysteresis
+urgent=()       # names (see names_of) that must alarm on first detection, skipping the hysteresis
 
 # Fleet roster — single source of truth (installed from infra/fleet-agents).
 # NO hardcoded fallback list. The previous version guessed a hardcoded example list with a WARN
@@ -96,13 +100,15 @@ if [ -n "${mt:-}" ] && [ "${mt:-0}" -gt 0 ] 2>/dev/null; then
   # Memory is the one check that must not wait for the 2-cycle confirmation below: memory
   # pressure escalates within a single 5-minute interval, and the second cycle is precisely
   # the one that wedges (2026-08-06). Mark it urgent so it alarms on first detection.
-  [ "$mpct" -lt "$MONITOR_MEM_MIN_PCT" ] && { problems+=("mem-avail:${mpct}%"); urgent=1; }
+  [ "$mpct" -lt "$MONITOR_MEM_MIN_PCT" ] && { problems+=("mem-avail:${mpct}%"); urgent+=("mem-avail"); }
 fi
 
 # 2c) HTTP reachability (e.g. traefik/dokploy) — alarm only if nothing responds at all.
 for chk in $MONITOR_HTTP_CHECKS; do
   lbl="${chk%%=*}"; url="${chk#*=}"
-  code=$(curl -sk -o /dev/null -w '%{http_code}' -m 8 "$url" 2>/dev/null || echo 000)
+  # curl prints 000 by itself when nothing answers, and exits non-zero: `|| echo 000` here made it
+  # 000000, which matched nothing, so this check never fired (until 2026-12-16).
+  code=$(curl -sk -o /dev/null -w '%{http_code}' -m 8 "$url" 2>/dev/null || true)
   { [ -z "$code" ] || [ "$code" = "000" ]; } && problems+=("http-down:$lbl")
 done
 
@@ -150,6 +156,8 @@ fi
 # regardless of repo resolution. `--noprofile --norc` plus an explicit PATH removes
 # that entirely — verified a planted `systemctl` function no longer intercepts
 # anything once profile-sourcing is disabled.
+# `!OK` is the last word of a run that reached its end: without it, an empty answer from a runuser
+# that could not start (roster typo, removed user, PAM) read as "every topic is active".
 for u in $AGENTS; do
   dead=$(runuser -u "$u" -- env PATH="$AGENT_PATH" \
     bash --noprofile --norc -c '
@@ -173,14 +181,15 @@ for u in $AGENTS; do
       systemctl --user is-enabled --quiet "claude-topic@$k.service" 2>/dev/null || continue
       systemctl --user is-active --quiet "claude-topic@$k.service" || d="$d $k"
     done
-    echo "$d"' 2>/dev/null | tr -s ' ' | sed 's/^ *//;s/ *$//')
+    echo "$d !OK"' 2>/dev/null | tr -s ' ' | sed 's/^ *//;s/ *$//')
   case "$dead" in
     '!USERBUS-UNREACHABLE') problems+=("agent-session-unreachable[$u]") ;;
     '!NO-REPO')              problems+=("agent-repo-missing[$u]") ;;
     '!AMBIGUOUS-REPO')       problems+=("agent-repo-ambiguous[$u]") ;;
     '!NO-REGISTRY')          problems+=("agent-registry-missing[$u]") ;;
-    '') ;;
-    *) problems+=("topics-down[$u]:$(echo "$dead" | tr ' ' ',')") ;;
+    '!OK') ;;
+    *' !OK') problems+=("topics-down[$u]:$(echo "${dead% !OK}" | tr ' ' ',')") ;;
+    *) problems+=("agent-check-failed[$u]") ;;
   esac
 done
 
@@ -189,10 +198,18 @@ done
 # case) that nothing else reports — found 2026-07-30 in the reference deployment via an unmanaged per-agent MCP service,
 # which could have failed forever with no alarm. Same exclusion list as (3); claude-topic@ units
 # also surface here if they fail outright, complementing (5)'s enabled-but-not-active check.
+# Same `!OK` marker as (5); an agent (5) already reported as unreachable is not reported twice.
 for u in $AGENTS; do
   fuser=$(runuser -u "$u" -- env PATH="$AGENT_PATH" bash --noprofile --norc -c '
     export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
-    systemctl --user list-units --state=failed --no-legend --plain 2>/dev/null' 2>/dev/null | awk '{print $1}')
+    systemctl --user list-units --state=failed --no-legend --plain 2>/dev/null && echo "!OK"' 2>/dev/null | awk '{print $1}')
+  if ! printf '%s\n' "$fuser" | grep -qxF '!OK'; then
+    case " ${problems[*]:-} " in
+      *"agent-check-failed[$u]"*|*"agent-session-unreachable[$u]"*) ;;
+      *) problems+=("agent-check-failed[$u]") ;;
+    esac
+  fi
+  fuser=$(printf '%s\n' "$fuser" | grep -vxF '!OK')
   for x in $MONITOR_EXCLUDE_UNITS; do fuser=$(printf '%s\n' "$fuser" | grep -vF -- "$x"); done
   fuser=$(printf '%s' "$fuser" | grep -v '^$' | paste -sd, -)
   [ -n "$fuser" ] && problems+=("user-units[$u]:$fuser")
@@ -200,22 +217,71 @@ done
 
 # --- Decide + ping (with 2-cycle hysteresis via STATE) ---
 detail=$(IFS='; '; echo "${problems[*]:-}")
-prev=""; [ -r "$STATE" ] && prev=$(cat "$STATE" 2>/dev/null)
 
-ping() { # $1 = url suffix (""|/fail), $2 = body
-  [ "$DRY" = 1 ] && { echo "[dry-run] would ping <HC_URL>${1}  body='${2}'"; return; }
-  curl -fsS -m 15 --retry 3 --data-raw "$2" "${HC_URL}${1}" -o /dev/null || true
+# The names of the problems, one per line: one per item of a list, and without the figures that move by
+# themselves (disk %, minutes, hours, a swarm task id). What is compared between cycles is names, so
+# "disk 95% -> 96%" is the same problem and a second failed unit is a new one.
+names_of() {
+  local p item
+  for p in "$@"; do
+    case "$p" in
+      containers:*|failed-units:*|topics-down\[*|user-units\[*)
+        while IFS= read -r item; do echo "${p%%:*}:$item"; done \
+          < <(printf '%s\n' "${p#*:}" | tr ',' '\n' | sed -E 's/\.[a-z0-9]{25}$//') ;;
+      *) printf '%s\n' "$p" | sed -E 's/:[0-9]+%$//; s/\([0-9]+[mh]\)$//' ;;
+    esac
+  done
+}
+has() { local x want="$1"; shift; for x in "$@"; do [ "$x" = "$want" ] && return 0; done; return 1; }
+
+# STATE holds one "<kind> <name>" per line: `seen` = present at the last cycle, `told` = already
+# alarmed, `cycles` = how many cycles in a row had a problem, whatever its name,
+# `streak` = such a run of cycles was alarmed as a whole. A missing or older-format file reads as nothing seen and nothing told.
+seen=(); told=(); cycles=0; streak=0
+while read -r kind name; do
+  case "$kind" in seen) seen+=("$name") ;; told) told+=("$name") ;; cycles) [[ "$name" =~ ^[0-9]+$ ]] && cycles=$name ;; streak) streak=1 ;; esac
+done < <(cat "$STATE" 2>/dev/null)
+mapfile -t now < <(names_of "${problems[@]}")
+
+# A told problem is forgotten once it has been absent for two cycles, so a blink is not told twice.
+keep=(); for n in "${told[@]}"; do has "$n" "${now[@]}" "${seen[@]}" && keep+=("$n"); done
+# Confirmed and not told yet: what the owner has to hear about now.
+fresh=(); for n in "${now[@]}"; do
+  has "$n" "${seen[@]}" "${urgent[@]}" && ! has "$n" "${keep[@]}" && fresh+=("$n"); done
+# A fault that changes name at every cycle (a crash loop: unhealthy, then missing, then unhealthy) is never
+# confirmed by name. At the third cycle in a row with a problem the host is broken, whatever it is called: alarmed
+# once, then red until a cycle with no problem.
+cycles=$((cycles+1)); was=$streak; red=0; [ ${#told[@]} -gt 0 ] || [ "$streak" = 1 ] && red=1
+if [ "$streak" = 0 ] && [ ${#keep[@]} -eq 0 ] && [ ${#fresh[@]} -eq 0 ] && [ "$cycles" -ge 3 ]; then
+  fresh=("${now[@]}"); streak=1; fi
+
+ping() { # $1 = url suffix (""|/fail), $2 = body, then curl options; fails when not delivered
+  local suffix="$1" body="$2"; shift 2
+  [ "$DRY" = 1 ] && { echo "[dry-run] would ping <HC_URL>${suffix}  body='${body}'"; return 0; }
+  curl -fsS -m 15 "$@" --data-raw "$body" "${HC_URL}${suffix}" -o /dev/null
+}
+save() { # $@ = told names; a dry run leaves the alarm state alone
+  [ "$DRY" = 1 ] && return 0
+  { [ ${#now[@]} -eq 0 ] || printf 'cycles %s\n' "$cycles"; [ ${#now[@]} -eq 0 ] || [ "$streak" = 0 ] || echo "streak 1"; [ ${#now[@]} -eq 0 ] || printf 'seen %s\n' "${now[@]}"; [ $# -eq 0 ] || printf 'told %s\n' "$@"; } > "$STATE"
 }
 
 if [ ${#problems[@]} -eq 0 ]; then
-  : > "$STATE"
-  ping "" "ok $(date -Is)"
-elif [ -n "$prev" ] || [ "$urgent" = 1 ]; then
-  ping "/fail" "$detail"                 # confirmed (2nd cycle), or urgent -> alarm now
-  echo "$detail" > "$STATE"
+  save
+  ping "" "ok $(date -Is)" --retry 3
+elif [ ${#fresh[@]} -gt 0 ]; then
+  # `told` only when both arrived, so a half-sent pair is sent again next cycle. When nothing was
+  # told, the check was green already and the first ping changes nothing: its loss does not count.
+  # No retry on that one: two full retry rounds would not fit in the unit's TimeoutStartSec.
+  sent=1
+  ping "" "changed: $(IFS=' '; echo "${fresh[*]}")" || [ "$red" = 0 ] || sent=0
+  ping "/fail" "$detail" --retry 3 || sent=0
+  if [ "$sent" = 1 ]; then save "${keep[@]}" "${fresh[@]}"; else streak=$was; save "${keep[@]}"; fi
+elif [ ${#keep[@]} -gt 0 ] || [ "$streak" = 1 ]; then
+  save "${keep[@]}"
+  ping "/fail" "$detail" --retry 3       # nothing new: stay red, quietly
 else
-  ping "" "pending: $detail"             # 1st occurrence -> heartbeat only, mark pending
-  echo "$detail" > "$STATE"
+  save
+  ping "" "pending: $detail" --retry 3   # 1st occurrence -> heartbeat only, mark pending
 fi
 
 [ "$DRY" = 1 ] && { echo "problems: ${detail:-none}"; }

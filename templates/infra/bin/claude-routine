@@ -359,6 +359,12 @@ def systemctl(*args, check=True):
     return r.stdout.strip()
 
 
+def clear_failed(u):
+    """systemd keeps a failed service listed after its file is gone, and agentic-monitor then reports it
+    every 5 minutes. Unchecked: it exits non-zero when there is nothing to clear (2026-12-16)."""
+    systemctl('reset-failed', u + '.service', check=False)
+
+
 def next_run(agent, name):
     if not is_enabled(agent, name):
         return None
@@ -1005,6 +1011,7 @@ def cmd_disable(args):
             except FileNotFoundError:
                 pass
         systemctl('daemon-reload')
+        clear_failed(u)
     except Refused as e:
         die(str(e))
     print(json.dumps({'agent': agent, 'name': name, 'enabled': False}))
@@ -1093,6 +1100,7 @@ def cmd_delete(args):
             except FileNotFoundError:
                 pass
         systemctl('daemon-reload')
+        clear_failed(u)
     except Refused as e:
         die(str(e))
     try:

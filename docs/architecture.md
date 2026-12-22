@@ -40,6 +40,9 @@ Markdown ([OKF](https://github.com/GoogleCloudPlatform/knowledge-catalog)-inspir
 - `deploy/` — the runtime wiring (`topics.tsv`, `claude-settings.json`, per-agent systemd user units).
 - `routines/` *(optional)* — scheduled routine definitions, run by `claude-routine` only in the version
   the owner approved ([`runtime.md`](runtime.md#routines)).
+- `work/` — one work file per piece of multi-session work (plan, state, log), checked by a separate
+  verifier before the owner approves it and before closure; `work/archive/` once closed, the
+  verifiers' reports in `work/reports/` (the shared `work-files` skill).
 - `shared/` — a symlink to the sibling clone of `kb-agent-shared`.
 
 Because a brain is just Markdown in Git, you can read it, diff it, edit it from your phone, roll it

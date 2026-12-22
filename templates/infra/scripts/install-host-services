@@ -33,7 +33,9 @@ guard_fail(){ echo "  [FAIL] $*"; exit 1; }
 #     installs from, so unrelated dirt elsewhere in the repo cannot block a legitimate bootstrap.
 #     This is not a new standard: agentic-divergence-check already declares `infra` a
 #     STRICT_CLEAN repo precisely because a dirty worktree here is never work-in-progress.
-DIRT="$(git -C "$HERE" status --porcelain -- bin scripts systemd fleet-agents 2>/dev/null)"
+#     A new top-level source installed below goes in this list too: tests/install-host-services.test.sh
+#     reads the installs and fails if one is not covered (fleet-dormant was not, until 0.15.0).
+DIRT="$(git -C "$HERE" status --porcelain -- bin scripts systemd fleet-agents fleet-dormant 2>/dev/null)"
 if [ -n "$DIRT" ]; then
   echo "$DIRT" | sed 's/^/         /'
   guard_fail "$HERE has uncommitted or untracked changes in the files this installer makes

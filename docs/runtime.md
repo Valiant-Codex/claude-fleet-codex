@@ -182,7 +182,8 @@ away to obtain a bridge the runtime keeps. **This depends on runtime ≥ 2.1.232
 "reconnect history" note shows that behaviour changed four times between 2.1.200 and 2.1.232.
 
 Two things replace it. `claude-topic run` now waits (bounded, fails closed) for the API host to answer
-before exec'ing `claude`: with rotation gone, nothing else restarts a topic that came up before the
+before exec'ing `claude` — a real HTTP status, not curl's `000` for "nobody answered", which passed the
+wait until 0.15.0, and a probe that hangs counts towards the bound: with rotation gone, nothing else restarts a topic that came up before the
 network and stayed alive with Remote Control off — the old boot unit was, by accident, that late-boot
 retry. And **`claude-topic fork <key>`** is the recovery verb: `--resume <sid> --fork-session
 --remote-control` copies the conversation under a new sessionId and mints a new bridge **with the
