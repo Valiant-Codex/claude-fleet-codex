@@ -75,6 +75,12 @@ The default workflow for all repositories is:
    proves nothing, which is why the check above is the `rev-list` one;
 4. use a branch or PR only when the change is risky, unusually large, or explicitly requested.
 
+**This kit ships no landing step, so the wording above stays generic.** The reference deployment puts
+product code on `main` only through a `land` tool of its own (the repo's gate, then a model review, enforced
+by a pre-push hook) and uses no PRs; that tool lives in its private infra and is not in
+`templates/`. Here "branches and PRs" means whatever review path your code host gives you. If you add a
+landing step, name it in this policy and in `fleet-conduct.md`, and drop PRs if you have none.
+
 **Repository-specific rules:**
 
 - agent repositories and `kb-agent-shared`: direct to `main` for internal, low-risk changes, same
