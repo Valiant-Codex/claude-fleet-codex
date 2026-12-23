@@ -64,12 +64,10 @@ the foundations are" — a reminder that the privilege is a liability to handle,
   already-pushed commit, with the deploy token readable only by that user. Until 2026-08-22 this
   was the dev-agent's lane, held with its own token; the fold traded that separation for the
   removal of a coordination seam, and `builder` is what contains the cost.
-- **Vaultwarden** runs as a Dokploy app as the owner's secret store (reachable only over the
-  tailnet). Being honest about the current state: the agents' own tokens live in per-user files on
-  the box (`~/.config/gh/hosts.yml`, `~/.claude.json`, `~/.config/<agent>/secrets.env`) and are
-  restored by hand on a rebuild; the box (Vaultwarden included) is covered by daily provider
-  snapshots. Consolidating every agent secret into the store, with an off-box export, is the
-  documented open item ([`secrets.md`](secrets.md)) — not yet the achieved state.
+- **Secrets** live in per-user files on the box (`~/.config/gh/hosts.yml`, `~/.claude.json`,
+  `~/.config/<agent>/secrets.env`) and travel in the encrypted nightly offsite backup, whose password the
+  owner keeps off the box. There is no secret manager on the box: one ran there and was removed on
+  2026-12-23 ([`secrets.md`](secrets.md)).
 - **Monitoring**: `agentic-monitor` heartbeats a **healthchecks.io** check that fans out to
   **Telegram** — silence is the alarm ([`monitoring.md`](monitoring.md)).
 

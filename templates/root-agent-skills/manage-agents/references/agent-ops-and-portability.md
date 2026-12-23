@@ -47,9 +47,10 @@ and sourced by the systemd unit (`EnvironmentFile=`). The privileged root-agent 
 secret on <OWNER>'s behalf from chat — <OWNER> does not need shell access.
 
 **Secret backup/portability.** For a fresh-VPS restore you need the secrets somewhere restorable without
-pasting each one by hand. The recommended approach is a **self-hosted secret store — Vaultwarden on
-Dokploy — backed up off the box** (see the Claude Fleet Codex docs (`secrets.md`)); `age`-encrypted-in-git
-was considered and rejected as too heavy. Either way, "restore secrets" is an out-of-band step in the
+pasting each one by hand. The recommended approach is an **encrypted backup off the box that
+includes the files holding secrets**, its password kept by the owner elsewhere (see the Claude Fleet Codex docs
+(`secrets.md`)). Do not run the secret manager on the box it is meant to rebuild. `age`-encrypted-in-git was
+considered and rejected as too heavy. Either way, "restore secrets" is an out-of-band step in the
 recovery procedure below.
 
 ## Session resilience (survive crash + reboot)

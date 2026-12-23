@@ -6,6 +6,16 @@ All notable changes to **claude-fleet-codex** are documented here. The format is
 versions may include structural changes. `1.0.0` is reserved for a deliberate "stable and proven"
 milestone.
 
+## [0.15.3] — 2026-12-23 — The secret manager does not live on the box
+
+### Changed
+
+- `docs/secrets.md` no longer recommends Vaultwarden on the VPS. It recommends an encrypted offsite backup of the
+  files that hold secrets, with its password in the owner's own password manager. Reason: a vault on the box is
+  lost with the box and is inside root's reach. The reference deployment removed its own on this date.
+- `README_AGENT.md`, `docs/app-layer.md`, `docs/getting-started.md`, `docs/reference-architecture.md`,
+  `docs/README.md` and the `manage-agents` operations reference follow.
+
 ## [0.15.2] — 2026-12-22 — The brain template tells the agent to invoke work-tracking
 
 ### Changed

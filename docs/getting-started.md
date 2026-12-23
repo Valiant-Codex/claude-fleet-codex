@@ -170,8 +170,8 @@ You stay in control; it does the fiddly parts.
   since it has `sudo`.
 - **You'll get pinged if something breaks.** The dead-man's-switch ([monitoring.md](monitoring.md))
   messages you (e.g. on Telegram) when the box, Docker, or an agent session goes down.
-- **Keep your keys safe.** Once you set up the Vaultwarden secret store ([secrets.md](secrets.md)),
-  back it up **off the box** — it holds the keys you'd need to rebuild after an incident.
+- **Keep your keys safe.** The files that hold them go into an encrypted backup **off the box**, and you keep
+  that backup's password in your own password manager ([secrets.md](secrets.md)).
 
 Stuck on a step? Every prerequisite here maps to step 0 of
 [`README_AGENT.md`](../README_AGENT.md) — and you can paste an error to your agent and ask it what to do.

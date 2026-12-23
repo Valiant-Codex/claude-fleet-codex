@@ -32,42 +32,33 @@ and **rotate it**.
 The real `SOME_API_KEY` lives only on the box. This is what lets the config be public/portable while the
 secret stays private.
 
-## The recommended secret store: Vaultwarden on Dokploy
+## Where to keep the copy you restore from: off the box
 
-For a fresh-box restore you need the secrets somewhere **restorable without pasting each one by hand**.
-The lean, self-hosted answer that fits this stack:
+For a fresh-box restore you need the secrets somewhere **restorable without pasting each one by hand**, and
+that somewhere must survive the loss of the box. Two parts:
 
-**Run [Vaultwarden](https://github.com/dani-garcia/vaultwarden) (a lightweight Bitwarden-compatible
-server) as a Dokploy app on your VPS**, and keep every agent token/key/capability-URL in it.
+- **An encrypted backup that leaves the VPS every night** and includes the files that hold secrets
+  (`~/.claude.json`, `~/.config/gh/hosts.yml`, any `secrets.env`, the build user's credentials,
+  `/etc/agentic-monitor.env`). A tool such as [restic](https://restic.net) to an object store does it. When you
+  introduce a new secret, check its file is under a path the backup covers.
+- **The backup's password and the storage login in the owner's own password manager**, hosted elsewhere or on
+  the owner's devices. Without them the backup is unreadable, and nothing on the box can replace them.
 
-Why this fits:
-- **Self-hosted, you own it** — same philosophy as owning your agents' brains; no third-party secret
-  custodian.
-- **One place to restore from** — a new/replacement box becomes: bring up Vaultwarden (or reach your
-  existing instance), read the secrets back, wire them, then `provision-agent`. No secret ever touched
-  Git.
-- **Standard clients** — the owner reaches it from the Bitwarden apps/browser extension on any device.
-- **Already in the stack** — it's just another Dokploy app alongside the rest (see
-  [`app-layer.md`](app-layer.md)).
+> ⚠️ **Do not run the secret manager on the box it is meant to rebuild.** Until v0.15.3 this guide recommended a
+> self-hosted Vaultwarden as one more app on the VPS. The reference deployment ran it for five months and
+> removed it. The reasons: it is lost with the box, which is the one moment you need it, and root on the box
+> (so your privileged agent, and whoever gets into its session) can read it. If you want a self-hosted secret
+> manager, give it a different machine.
 
-> ⚠️ **Back up Vaultwarden off the box, regularly.** Vaultwarden holds the very secrets a VPS rebuild
-> needs — so if it lives *only* on the VPS and the box is lost (disk failure, provider incident,
-> accidental wipe), you lose the keys to your own recovery. Treat its data as critical:
-> - schedule a **regular, automated backup** of the Vaultwarden data (its SQLite DB / `data/` volume, or
->   a Bitwarden-format encrypted vault export) to storage **outside the VPS** — object storage, another
->   host, or the owner's machine;
-> - keep Vaultwarden's **admin token** and the **backup's decryption passphrase** somewhere restorable
->   *before* the box exists (a password-manager entry the owner holds) — they're the one thing you can't
->   fetch from the store you're trying to restore;
-> - **test a restore** occasionally — an untested backup is a guess, not a safety net.
+**Test a restore** now and then: an untested backup is a guess, not a safety net.
 
 ## The restore flow (what "portable secrets" actually means)
 
 ```
 new/replacement VPS
-   ├─ 1. reach your secret store (Vaultwarden)               ← the only pre-box step
+   ├─ 1. get the backup's password and storage login         ← the only pre-box step
    ├─ 2. create Unix user(s); install Claude Code (+ Node)
-   ├─ 3. wire each agent's gh token + MCP secrets from the store   (out-of-band)
+   ├─ 3. restore each agent's gh token + MCP secrets from the backup (out-of-band)
    └─ 4. provision-agent <user> <brain>                       ← everything else from Git
 ```
 

@@ -2,7 +2,7 @@
 # The application layer
 
 Claude Fleet Codex templates the **agent + host layer**. The **application layer** — the services your
-agents operate (a website, automations, databases, a secret store) — is **documented here, not shipped
+agents operate (a website, automations, databases) — is **documented here, not shipped
 as templates**, because it's the part that varies most between users. This doc shows the shape that
 works well with the rest of the system, and how the reference deployment uses it.
 
@@ -14,7 +14,7 @@ works well with the rest of the system, and how the reference deployment uses it
                           ▼
         ┌─────────────────────────────────────────────┐
         │  VPS: Dokploy  →  Traefik  →  app containers  │
-        │   website · n8n · Vaultwarden · databases · … │
+        │   website · n8n · databases · …               │
         └─────────────────────────────────────────────┘
                  ▲ owns the host          ▲ deploys apps
             root-agent (sudo)         dev-agent (scoped token)
@@ -26,8 +26,8 @@ works well with the rest of the system, and how the reference deployment uses it
 - **[Cloudflare](https://www.cloudflare.com) Tunnel + Access** puts services online **without opening
   inbound ports** on the VPS: the tunnel dials out, and Access gates who can reach admin surfaces. DNS
   lives in the same place.
-- **Apps** are whatever you run: a website, an automation engine (e.g. [n8n](https://n8n.io)), your
-  **Vaultwarden** secret store ([`secrets.md`](secrets.md)), databases, etc.
+- **Apps** are whatever you run: a website, an automation engine (e.g. [n8n](https://n8n.io)),
+  databases, etc. Not your secret manager: it does not belong on this box ([`secrets.md`](secrets.md)).
 
 ## Who owns what (maps onto the lanes)
 
@@ -78,12 +78,8 @@ In the reference deployment (see [`reference-architecture.md`](reference-archite
 - the **root-agent** owns the application layer since 2026-08-22, but never builds or deploys as
   itself: `npm`, `npx` and `wrangler` run as an unprivileged `builder` Unix user, from a clone of an
   already-pushed commit, with the deploy credentials readable only by that user;
-- **Vaultwarden** runs as a Dokploy app as the owner's secret store. Stated honestly, because the
-  optimistic version of this line is what an adopter reads while planning recovery: consolidating
-  *every* agent secret into it, with an off-box export, is the documented open item — **not yet the
-  achieved state**. Today the agents' own tokens still live in per-user files on the box and are
-  restored by hand on a rebuild. See [`secrets.md`](secrets.md) and the same note in
-  [`reference-architecture.md`](reference-architecture.md).
+- **secrets** live in per-user files on the box and travel in the encrypted offsite backup, whose password the
+  owner keeps elsewhere. There is no secret manager on the box: see [`secrets.md`](secrets.md).
 
 ## Why this is docs-only
 

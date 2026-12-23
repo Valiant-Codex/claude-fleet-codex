@@ -175,8 +175,8 @@ access.
 
 Secrets never go in Git. Set them up out-of-band (see [`docs/secrets.md`](docs/secrets.md)):
 
-- **Recommended secret store:** deploy **Vaultwarden on Dokploy** and keep tokens/keys there, so a
-  fresh-box restore is "log into Vaultwarden + re-wire", not "paste each secret by hand".
+- **Restorable copy:** include the files that hold secrets in an encrypted backup that leaves the box, and
+  have the owner keep its password in their own password manager. Do not run a secret manager on this box.
 - **Monitoring:** create a check on [healthchecks.io](https://healthchecks.io) (period ~5 min, grace
   ~20 min), connect it to **Telegram** (or your channel), and put its ping URL into
   `/etc/agentic-monitor.env` as `HC_URL` (mode 600). Add a second check as `UPDATE_HC_URL` for the
@@ -192,7 +192,7 @@ sudo bash -c 'u=$(sed -n "s/^HC_URL=//p" /etc/agentic-monitor.env) && curl -fsS 
 ```
 
 > ⛔ **CONFIRM** with the owner before creating, storing, or rotating any secret, and before pointing
-> monitoring at a real endpoint. The owner supplies the `HC_URL` / Vaultwarden credentials — do not
+> monitoring at a real endpoint. The owner supplies the `HC_URL` and the backup credentials — do not
 > invent or fetch them.
 
 ## 7. (Optional) add more agents

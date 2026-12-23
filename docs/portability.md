@@ -58,7 +58,7 @@ The [config model](config-model.md) guarantees that everything except secrets an
 state lives in Git. So moving to a new VPS (or recovering a dead one) is:
 
 1. Create the Unix user(s); install Claude Code (+ Node if the agent uses `npx`-based MCP servers).
-2. **Restore the agent's secret** (its `gh` token; MCP secrets) — out-of-band, from your secret store
+2. **Restore the agent's secret** (its `gh` token; MCP secrets) — out-of-band, from your offsite backup
    (see [`secrets.md`](secrets.md)).
 3. `ORG=<ORG> provision-agent <user> <brain>` — clones brain + `kb-agent-shared`, wires the symlinks,
    installs the root-owned wrapper + systemd unit + settings, enables linger, starts the sessions.
@@ -71,7 +71,7 @@ fresh conversations.
 
 | Not carried | Why | Where it lives |
 |---|---|---|
-| Secrets (tokens, keys) | Never in Git | Your secret store ([`secrets.md`](secrets.md)) |
+| Secrets (tokens, keys) | Never in Git | The offsite backup ([`secrets.md`](secrets.md)) |
 | `~/.claude.json` account/session state | Per-machine, account-bound | The box |
 | **MCP server configuration** | Lives in the runtime's user-scoped config, which also holds credentials — a `.mcp.json` in the brain repo is decorative unless you pass it explicitly with `--mcp-config`. See [`context-budget.md`](context-budget.md). | The box |
 | `~/.config/agent/topics.state` (session IDs) | Per-machine runtime state | The box |
