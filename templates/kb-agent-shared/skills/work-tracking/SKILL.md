@@ -1,6 +1,6 @@
 ---
 name: work-tracking
-description: Keep the plan and the state of any multi-session piece of work in one work file in your own brain repo (`work/`), have a separate fresh agent check the plan before the owner approves it, and check every row against the real state before you say "done". Use when starting work that will span more than one session, run unattended, use a workflow, or touch several repos or deliverables; when work that started small outgrows its session; when the owner asks "where are we", "what's the status", "what's left", "is there anything else to do", "is it really all finished", "did you do everything we decided"; before writing "finished", "all done" or "nothing left half-done" about such work; when resuming work after a compaction or in a new session; when closing or archiving a work file; and when the daily check reports a work file as stale, past due, closed without a report or unreadable.
+description: Keep the plan and the state of any larger or suspended piece of work in one work file in your own brain repo (`work/`), have a separate fresh agent check the plan before the owner approves it, and check every row against the real state before you say "done". Use when starting any work with 2 or more things to deliver, to decide whether it needs a file (more than 5 rows, or 2 or more with any still open at the end of the day or done while the owner is away); when work that started small grows past that; when the owner asks "where are we", "what's the status", "what's left", "is there anything else to do", "is it really all finished", "did you do everything we decided"; before writing "finished", "all done" or "nothing left half-done" about such work; when resuming work after a compaction or in a new session; when closing or archiving a work file; and when the daily check reports a work file as stale, past due, closed without a report or unreadable.
 type: skill
 title: Work Tracking — plan, state and a separate verifier
 tags:
@@ -13,7 +13,7 @@ timestamp: 2026-12-22T00:00:00Z
 ---
 # Work Tracking
 
-A piece of work that spans sessions is not finished because the agent who did it says so. Measured in
+A piece of work is not finished because the agent who did it says so. Measured in
 the reference deployment on seven long sessions (2026-12-21): 81 decided things were missing after "all
 done", and the agent asked "what remains?" answered from its own picture and found none of them, while a
 check against the written decisions found them in nine minutes. So the plan lives in a file, and someone
@@ -24,15 +24,32 @@ who did not do the work checks it — once before the owner approves the plan, o
 
 ## When a work file is required
 
-Open one when the work will span more than one session, or run unattended (a workflow, a long
-autonomous run), or has more deliverables or places than you can hold in one reply. Open it the moment
-a small job grows past its session.
+**First, the list.** Before starting, write in chat the numbered list of what was decided, with rows as "The file" below
+says: one per thing and per place (repo, document, system, client).
 
-No work file for: a job finished in the session that started it; product work whose state already lives
-in a requirements document with its own status per requirement — a work file about product work cites
-requirement ids and never copies their status; a request to another agent, which goes through the
-fleet's handoff channel (the Claude Fleet Codex docs, `multi-agent-governance.md`). Work involving
-two agents has its file with the agent who leads; the other agent's part is a handoff named in the row.
+Open a work file when any of these holds:
+
+- the list has **more than 5 rows**;
+- it has **2 or more rows and any will still be open at the end of the day**, or will be done while the owner is away;
+- the owner asks for one, or you are in doubt.
+
+No work file for:
+
+- **5 rows or fewer, all finished at once.** Close by answering the list row by row. A single row that lasts days is a memory
+  that states what retires it (memory policy).
+- **Questions and analyses.** What the owner approves after one is a new list, and is counted as one job, never split.
+- **What already has a home:** a product requirement with its own coverage row, and a request to the other agent,
+  which is a handoff file. Those rows do not count; what they leave out does (a PRD still to write,
+  a trial, the open points of a receipt). A work file about product work cites requirement ids and never copies their status.
+
+**When a small job grows:** rows already done and rows added later count. Open the file as soon as the list passes 5, or when
+you must stop with 2 or more rows open.
+
+**Known limit, accepted by the owner:** below the threshold no second agent checks the work. The number 5 is a convention, not a
+measurement. It is too high if the owner finds a decided thing missing after "done" on a small job; too low if closure checks on
+files of 6 to 10 rows keep finding nothing.
+
+Work involving both agents has its file with the agent who leads; the other agent's part is a handoff named in the row.
 
 ## Where things live
 

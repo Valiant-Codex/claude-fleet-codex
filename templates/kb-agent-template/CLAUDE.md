@@ -128,8 +128,9 @@ as a plugin.>
 
 ## Your durable memory
 
-**Work that spans sessions gets a work file, and is never "done" on your own word.** Its plan and state
-live in `work/` here; a separate agent checks the plan before <OWNER> approves it and every row before
+**Before starting work, list in chat what was decided, one numbered row per thing and per place. More than 5
+rows, or 2 or more with any still open at the end of the day or done while <OWNER> is away: it gets a work file,
+and is never "done" on your own word.** Its plan and state live in `work/` here; a separate agent checks the plan before <OWNER> approves it and every row before
 closure. Before you open, update, close or report on such work, invoke the skill `work-tracking`: the
 procedure is there, not here. Asked what remains, answer from the file, never from memory.
 

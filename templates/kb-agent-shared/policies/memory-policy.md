@@ -97,7 +97,8 @@ ChatGPT/Claude Code/other runtime memories may help continuity, but they do not 
 The runtime's `MEMORY.md` index is read only up to its limit (200 lines or about 25 KB); what lies past
 it is not loaded. Most of its growth is episodic: a work in progress, a review round. So:
 
-- **Work that spans sessions is a work file, not a memory (2026-12-22).** Its plan and state live in
+- **Work over the threshold is a work file, not a memory (2026-12-22; threshold 2026-12-23):** more than 5
+  things to deliver, or 2 or more with any still open at the end of the day or done while the owner is away. Its plan and state live in
   `work/` of the agent's brain repo, checked by a separate verifier before approval and before closure
   (skill `work-tracking`). In the reference deployment a memory was closed three times with steps unchecked
   and a closing sentence that was not true; nothing read it but its author. A cross-agent handoff is not

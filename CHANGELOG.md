@@ -6,6 +6,14 @@ All notable changes to **claude-fleet-codex** are documented here. The format is
 versions may include structural changes. `1.0.0` is reserved for a deliberate "stable and proven"
 milestone.
 
+## [Unreleased]
+
+### Changed
+
+- `work-tracking`, the memory policy and the brain template say when work gets a file: more than 5 things to deliver, or 2 or
+  more with any still open at the end of the day or done while the owner is away. Below that, a numbered list in chat
+  answered row by row. Reason: "more than one session" separated nothing, since a session can last days.
+
 ## [0.15.3] — 2026-12-23 — The secret manager does not live on the box
 
 ### Changed
