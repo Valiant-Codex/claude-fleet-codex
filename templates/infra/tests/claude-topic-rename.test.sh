@@ -37,6 +37,7 @@ case "\$1" in
   list-units) echo "claude-topic@$key.service loaded active running x" ;;
   show)       echo "$parent" ;;
   stop)       echo stop >> "$t/calls" ;;
+  start)      echo start >> "$t/calls"; [ ! -f "$t/start_fails" ] ;;
   restart)    echo restart >> "$t/calls"
               [ -f "$t/restart_fails" ] && exit 1
               printf '{"sessionId":"$B","bridgeSessionId":"session_NEW"}' > "$home/.claude/sessions/$cp.json" ;;
@@ -153,6 +154,12 @@ rm -f "$repo/.git/hooks/pre-commit"
 reset; app 'Nome App (Test)' user; chmod a-w "$repo/deploy"
 expect "a registry that cannot be written does not stop list" "0" "$(run list)"
 expect "  …which shows the app's name"           "1"          "$(grep -c 'Nome App (Test)' "$t/out")"
+run list >/dev/null
+expect "rename with a registry that cannot be written fails" "1" "$(run rename "$key" 'New Name')"
+expect "  …and starts the topic again"           "stop,start" "$(calls)"
+expect "  …under its old name"                   "Old Name"   "$(reg)"
+rm -f "$t/calls"; touch "$t/start_fails"; run rename "$key" 'New Name' >/dev/null; rm -f "$t/start_fails"
+expect "  …and says so when it does not start"   "1"          "$(grep -c 'did NOT start again' "$t/err")"
 chmod u+w "$repo/deploy"
 
 exit "$fail"

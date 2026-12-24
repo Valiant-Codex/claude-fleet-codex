@@ -109,7 +109,7 @@ should live only in a conversation.
 
 The wrapper fails fast rather than letting systemd fail-loop a topic: unknown keys are
 rejected before `systemctl` is called (`claude-topic@<typo>` is a valid template instance
-and would otherwise start, fail, and burn through `StartLimitBurst`), and a restart is
+and would otherwise start, fail, and be restarted every 10 s forever), and a restart is
 refused when there is nothing to resume — no stored sessionId, or one whose transcript is
 missing, which makes `claude --resume` hard-fail. Both refusals point at `--new`, the only
 way to deliberately start a blank conversation. `restart` also re-enables a unit left

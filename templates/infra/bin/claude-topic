@@ -938,7 +938,7 @@ cmd_rename() {  # rename <key> "<Display Name>"
   save_sid "$key" "$src"
   systemctl --user stop "$(svc "$key")" || die "systemctl stop failed for $(svc "$key") — nothing renamed"
   ( tsv_upsert "$REG" "$key" "$name" ) || {
-    systemctl --user start "$(svc "$key")" || true
+    systemctl --user start "$(svc "$key")" || die "could not write ${REG##*/} — nothing renamed, and '$key' did NOT start again: run '$PROG restart $key'"
     die "could not write ${REG##*/} — nothing renamed; '$key' was started again (check: $PROG status $key)"; }
   reg_commit rename "$key"
   err "note: renamed '$key' from \"${old:-<none>}\" to \"$name\" in ${REG##*/}; forking so the app shows it"

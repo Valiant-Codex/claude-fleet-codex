@@ -8,6 +8,15 @@ milestone.
 
 ## [Unreleased]
 
+## [0.16.3] — 2026-12-24 — Two wrong instructions in `manage-agents`
+
+### Fixed
+
+- Sleep and waking said to re-run `install-host-services` by name; the installed copy refuses, so they now say
+  to run it from the infra clone.
+- `agent-ops-and-portability.md` still said a mistyped topic stops at `StartLimitBurst`; the unit has no limit.
+- `claude-topic rename` says so when the topic does not start again after an unwritable registry.
+
 ## [0.16.2] — 2026-12-24 — The last leftovers of the review
 
 ### Fixed
@@ -2123,6 +2132,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.16.3]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.3
 [0.16.2]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.2
 [0.16.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.1
 [0.16.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.0

@@ -193,7 +193,8 @@ account and its token, and **the roster entry in
    `/etc/systemd/system/routine-<AGENT>-*.timer` (a dormant agent's routine refuses to run, and fails every
    time), and `sudo systemctl disable --now memory-mirror@<AGENT>.timer`. Its repo is
    about to be archived, so a nightly push would fail and page the owner every night.
-4. **Add it to `infra/fleet-dormant`**, commit, push, and re-run `install-host-services`.
+4. **Add it to `infra/fleet-dormant`**, commit, push, and run `scripts/install-host-services`
+   from your infra clone (the installed copy refuses).
    `--enable-writers` skips the names in that file and `agentic-divergence-check` asserts their timer is
    off. Skip this and a later `--enable-writers` turns the writer back on.
 5. **Reduce its allowlist before archiving.** An archived repo is read-only, and `provision-agent` applies
@@ -213,7 +214,8 @@ The runtime starts it at session start, outside the Bash tool, so no allow or de
 behind, or wrap it so it runs as an unprivileged user.
 
 **Waking it:** un-archive the repo, remove the dormant marker from `CLAUDE.md` and the name from
-`fleet-dormant`, check the allowlist, push, re-run `install-host-services`, then `provision-agent`, which
+`fleet-dormant`, check the allowlist, push, run infra's
+`scripts/install-host-services` as in step 4, then `provision-agent`, which
 turns the memory mirror back on. Check that its bot token has not expired: `provision-agent` stops without it.
 Step 2 emptied its topic registry, so create its sessions again, as that agent: `claude-topic new "<Name>"`, or
 the archive restore above. Enable its routines again if it had any. Give back only the grants it needs now.
