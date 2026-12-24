@@ -145,6 +145,11 @@ expect "  …it forks"                         "stop,restart" "$(calls)"
 reset; app 'Nome App (Test)' user
 expect "rename to the name the app already shows" "0" "$(run rename "$key" 'Nome App (Test)')"
 expect "  …still brings the registry up to date" "Nome App (Test)" "$(reg)"
+reset; app 'Nome App (Test)' user
+printf '#!/bin/sh\nexit 1\n' > "$repo/.git/hooks/pre-commit"; chmod +x "$repo/.git/hooks/pre-commit"
+run list >/dev/null; run list >/dev/null
+expect "a commit that failed is still reported by the next list" "1" "$(grep -c 'not committed' "$t/out" "$t/err" 2>/dev/null | awk -F: '{s+=$2} END{print s+0}')"
+rm -f "$repo/.git/hooks/pre-commit"
 reset; app 'Nome App (Test)' user; chmod a-w "$repo/deploy"
 expect "a registry that cannot be written does not stop list" "0" "$(run list)"
 expect "  …which shows the app's name"           "1"          "$(grep -c 'Nome App (Test)' "$t/out")"

@@ -36,7 +36,7 @@ nothing. Secrets are the **only** exception — they never go in Git (see [`secr
 ### Tier 2 — `kb-sync` auto-refresh (every 15 min, no review)
 A timer fast-forwards each repo. It refreshes **only inert data**. It must **never** be the thing that
 installs an executable or grants a permission. Low-trust channel ⇒ low-risk payload only. Fail-safe: on
-a non-fast-forward or dirty repo it logs `skip` and moves on — never forces, never merges. A linked
+a non-fast-forward, or an uncommitted edit to a file origin also changed, it logs `skip` and moves on — never forces, never merges. A linked
 worktree (`.git` is a file) is skipped too: it is one session's working copy, and pulling it would move
 the base of a task in progress.
 
@@ -55,7 +55,7 @@ is whoever has root; an enabled routine is an unattended writer, so treat `enabl
 step. See [`runtime.md`](runtime.md#routines).
 
 It is simultaneously:
-- the **portability mechanism** — a new box is `provision-agent <user> <brain>`;
+- the **portability mechanism** — a new box is `install-host-services` once, then `provision-agent <user> <brain>` per agent;
 - the **security boundary** — a hostile or mistaken git commit cannot reach a live/executing state
   without a deliberate re-provision.
 

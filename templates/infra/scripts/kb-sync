@@ -5,7 +5,7 @@
 # ~/github/<org>/* — including the standalone kb-agent-shared clone that
 # each brain reaches via the committed `shared -> ../kb-agent-shared` symlink, so
 # governance stays fresh with no submodule and no pointer bump. Fail-safe:
-# fast-forward only — on a non-ff / dirty repo it logs "skip" and moves on, never
+# fast-forward only — on a non-ff repo, or one with a local edit to a file origin changed, it logs "skip" and moves on, never
 # forcing or merging. Runs as each user via runuser so file ownership and the
 # per-user gh credential are honoured.
 #

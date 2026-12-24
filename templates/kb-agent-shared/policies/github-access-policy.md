@@ -118,7 +118,7 @@ Three example archetype agents: **root-agent** (privileged infra/ops, has sudo),
 | `kb-agent-cos-<cos-agent>` | — | RW | — | cos-agent's brain |
 | `kb-agent-dev-<dev-agent>` | — | — | RW | dev-agent's brain |
 | `kb-agent-shared` | **RW** | R | R | governance **and `shared/skills/`**. The **root agent is the sole direct writer**: this layer carries instructions every agent auto-loads through the unreviewed auto-sync channel, so write here is effectively write into every agent's context, and belongs to a single, privileged writer. The cos-agent — which ingests web, email and tickets — reads only, and requests changes. |
-| `kb-agent-template` | RW | — | — | the seed brain; the root-agent provisions new agents from it (`manage-agents`). Same argument as the row above: a template is instructions a future agent will load. |
+| `kb-agent-template` (optional) | RW | — | — | your private copy of the seed brain, if you keep one; the root-agent provisions new agents from it (`manage-agents`). Same argument as the row above: a template is instructions a future agent will load. |
 | `infra` | RW | — | — | infra / ops (host layer, root-agent only) |
 | `kb-business` | — | RW | — | business KB |
 | `acme-website` | — | — | RW | website; the dev-agent owns the app layer |

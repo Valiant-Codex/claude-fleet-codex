@@ -75,10 +75,10 @@ claude-topic urls                     # every topic's Remote Control URL (test t
 claude-topic new <key> "<Name>"       # register + enable--now the service, capture the new sessionId
 claude-topic restart <key>            # systemctl restart (resumes the same sessionId)
 claude-topic restart --new <key>      # explicit opt-in: start a FRESH conversation
-claude-topic rotate <key>             # abandon the conversation, mint a NEW bridge id — the fix when a
-                                     #   topic is active but the app says "session can't be found"
+claude-topic rotate <key>             # abandon the conversation, mint a NEW bridge id — starts blank; for when
+                                     #   the history is not worth keeping
 claude-topic fork <key>               # same conversation, NEW sessionId + NEW bridge, history carried over —
-                                     #   the recovery when a bridge is really dead and rotate would cost context
+                                     #   the first fix when the app says "session can't be found"
 claude-topic rotate-all [--dry-run]   # rotate every enabled topic — manual, fleet-wide reset (no longer at boot)
 claude-topic stop <key>               # stop + disable the service (sessionId is kept)
 claude-topic rename <key> "<Name>"    # new name in registry and app; forks, so the link changes

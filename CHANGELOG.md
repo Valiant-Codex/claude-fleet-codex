@@ -8,6 +8,16 @@ milestone.
 
 ## [Unreleased]
 
+## [0.16.2] — 2026-12-24 — The last leftovers of the review
+
+### Fixed
+
+- `claude-topic list` keeps warning about a registry change whose commit failed; `new` leaves no temporary file
+  behind a failed write.
+- `docs/config-model.md` and the `kb-sync` header said any uncommitted edit makes the sync skip a repo.
+- `agent-ops-and-portability.md` still gave `rotate` as the fix for a dead bridge; `fork` comes first.
+- `<ORG>/kb-agent-template` is marked optional in the access matrix and in `github-access.md`.
+
 ## [0.16.1] — 2026-12-24 — Leftovers of 0.16.0 found by the closing check
 
 ### Fixed
@@ -2113,6 +2123,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.16.2]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.2
 [0.16.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.1
 [0.16.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.0
 [0.15.3]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.3

@@ -46,7 +46,7 @@ For each repo in the agent's row of the access matrix: repo → Settings → Col
 > Settings → Member privileges), use a classic token with scope `repo`, skip the per-repo invites, and leave
 > the `push --dry-run` test of step 6 for after the repos exist.
 
-- **root-agent bot:** `kb-agent-ops-<name>` W, `kb-agent-shared` W, `kb-agent-template` W, `infra` W.
+- **root-agent bot:** `kb-agent-ops-<name>` W, `kb-agent-shared` W, `infra` W (and `kb-agent-template` W if you keep a private copy of the brain template).
 - **cos-agent bot:** `kb-agent-cos-<name>` W, `kb-agent-shared` R, `kb-business` W, `kb-intel` W.
 - **dev-agent bot:** `kb-agent-dev-<name>` W (once created), `kb-agent-shared` R, `acme-website` W, future `web-app` repos W.
 
@@ -109,7 +109,7 @@ git ls-remote https://<bot>:<token>@github.com/<ORG>/<BRAIN>.git   # the real te
 ```
 
 Repos per bot (from the access matrix — **write** intent; read is org-wide): root-agent bot →
-`kb-agent-ops-<name>`, `kb-agent-shared`, `kb-agent-template`, `infra` · cos-agent bot →
+`kb-agent-ops-<name>`, `kb-agent-shared`, `infra` · cos-agent bot →
 `kb-agent-cos-<name>`, `kb-business`, `kb-intel` · dev-agent bot →
 `kb-agent-dev-<name>`, `acme-website`. Note `kb-agent-shared` appears for the **root-agent only** — it is
 the sole direct writer; the others read it (org base `read`) and never need a grant.
