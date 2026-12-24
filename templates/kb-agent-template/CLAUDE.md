@@ -111,7 +111,7 @@ step and re-discuss the scope.
 
 <Delete this whole section for agents that do not build — it earns its ~350 tokens only where the agent
 writes code. Adapted from [ponytail](https://github.com/DietrichGebert/ponytail) (MIT); see
-[the application layer](https://github.com/Valiant-Codex/claude-fleet-codex/blob/main/docs/app-layer.md) for why this is copied as prose rather than installed
+the Claude Fleet Codex docs, page app-layer, for why this is copied as prose rather than installed
 as a plugin.>
 
 ## Safety invariants
@@ -150,7 +150,7 @@ None of this is loaded for you — read it when the work calls for it, not by de
 - `~/github/<ORG>/kb-agent-<ROLE>-<AGENT>/shared/owner-profile.md` — who <OWNER> and the org are
 - `~/github/<ORG>/kb-agent-<ROLE>-<AGENT>/shared/bootstrap.md` — ecosystem state and governance
 - `~/github/<ORG>/kb-agent-<ROLE>-<AGENT>/shared/policies/approval-policy.md` — before risky actions
-- `~/github/<ORG>/kb-agent-<ROLE>-<AGENT>/memory/` — your durable memory
+- `~/github/<ORG>/kb-agent-<ROLE>-<AGENT>/memory/auto/` — the nightly mirror of your runtime memory
 - `~/github/<ORG>/kb-agent-<ROLE>-<AGENT>/tools/` — tool and MCP notes
 
 Your skills load themselves: their names and descriptions are already in context, so reach for one by

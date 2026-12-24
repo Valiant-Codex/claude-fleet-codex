@@ -19,6 +19,9 @@ Anything in the shared layer is symlinked into *every* agent and its description
 context; a lifecycle procedure that only one agent may execute would be noise for the rest and, worse,
 an invitation. Scope is enforced by where a skill lives.
 
+Replace `<ORG>`, `<VPS_HOST>`, `<TZ>` and `<OWNER>` in them, and leave `<AGENT>`, `<ROLE>` and `<BRAIN>`: those
+stand for the agent a procedure is run on, never for the privileged agent itself.
+
 Until 0.7.0 these shipped as `kb-agent-shared/runbooks/*`. That directory is gone: the runtime
 discovers skills and discovers nothing else, so a procedure filed anywhere else is reachable only if
 some already-loaded text happens to name its path — which, measured across the reference deployment,

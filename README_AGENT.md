@@ -101,6 +101,10 @@ cp -r "$AC/templates/root-agent-skills/"*/  ./<BRAIN>/skills/    # yours only: l
 > works for that agent — the monitor and the divergence check report it, `memory-mirror` fails, the two
 > CLIs refuse.
 
+> **In the four skills copied from `root-agent-skills/`, replace only `<ORG>`, `<VPS_HOST>`, `<TZ>` and
+> `<OWNER>`.** Leave `<AGENT>`, `<ROLE>` and `<BRAIN>` as they are there: they mean whichever agent the
+> procedure is run on. With your own name in them, the removal procedure would delete you.
+
 Now **replace the placeholders** (`<ORG>`, `<AGENT>`, `<ROLE>`, `<VPS_HOST>`, `<TZ>`, `<OWNER>`) with
 real values in the copied files, and fill in — these three are what make an agent useful from its first
 turn, so do not skip them:

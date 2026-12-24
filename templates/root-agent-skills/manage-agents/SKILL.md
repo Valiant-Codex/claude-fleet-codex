@@ -234,7 +234,8 @@ sudo loginctl disable-linger <AGENT>
 # 2. Remove its routines (root units: stopping its topics does not touch them, and the verb refuses once the
 #    agent is off the installed roster), then its nightly memory-mirror timer (a leftover one FAILS nightly
 #    after userdel and pages the monitor every cycle until someone notices).
-ls /etc/systemd/system/routine-<AGENT>-*.service      # for each: sudo claude-routine delete <AGENT> <name>
+ls /etc/systemd/system/routine-<AGENT>-*.service; sudo ls /var/lib/claude-routines/approved/<AGENT>/
+#    for each name in either list (a disabled one has no unit left): sudo claude-routine delete <AGENT> <name>
 sudo systemctl disable --now memory-mirror@<AGENT>.timer
 # 3. Take it off the roster (and off fleet-dormant if it is there), commit AND push infra.
 #    Do not install it yet: install-host-services refuses to drop an agent whose user and brain exist.
