@@ -8,6 +8,15 @@ milestone.
 
 ## [Unreleased]
 
+## [0.16.1] — 2026-12-24 — Leftovers of 0.16.0 found by the closing check
+
+### Fixed
+
+- `README.md` and `docs/config-model.md` still left `install-host-services` out of the move to a new VPS.
+- `fleet-brain-change` still said in three places that any uncommitted edit stops the sync; it stops once origin
+  changes the same file.
+- `fleet-monitoring` names `ROSTER_FILE`, the one override the monitor reads besides its seven settings.
+
 ## [0.16.0] — 2026-12-24 — A rename in the app reaches the registry; an accuracy pass over the docs
 
 ### Added
@@ -2104,6 +2113,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.16.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.1
 [0.16.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.0
 [0.15.3]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.3
 [0.15.2]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.2

@@ -27,6 +27,7 @@ Design + rationale: the Claude Fleet Codex docs (`monitoring.md`). This is the o
 - **Config:** `/etc/agentic-monitor.env` (mode 600, **not in git**) — seven keys: `HC_URL`, `DISK_MAX`,
   `MONITOR_MEM_MIN_PCT`, `MONITOR_EXPECT_CONTAINERS`, `MONITOR_HTTP_CHECKS`, `MONITOR_EXCLUDE_CONTAINERS`,
   `MONITOR_EXCLUDE_UNITS`. `UPDATE_HC_URL` in the same file belongs to `agentic-divergence-check`.
+  The script also accepts `ROSTER_FILE`, a path override that a normal install leaves alone.
 - **Source (portable):** `<ORG>/infra` — `scripts/agentic-monitor`,
   `systemd/agentic-monitor.{service,timer}`, `systemd/agentic-monitor.env.example`.
 

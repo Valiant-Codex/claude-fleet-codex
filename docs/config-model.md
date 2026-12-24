@@ -85,7 +85,8 @@ It is simultaneously:
   point, not a regression.
 - **The wrapper is root-owned and only written by Tier-3.** The one thing every agent *executes* is
   installed by root and never touched by the auto-sync.
-- **Moving VPS** = restore the agent's secret (its `gh` token), then `provision-agent <user> <brain>`.
+- **Moving VPS** = restore the agents' secrets, clone `infra` and run `install-host-services` once, then
+  `ORG=<ORG> provision-agent <user> <brain>` per agent.
   **Changing harness** is not something this framework supports: the wrapper, the unit, the settings
   file, skills discovery, the memory store and the brain files themselves are Claude Code's. What you
   would carry to another harness is the model — Git as source of truth, one provisioning boundary, a

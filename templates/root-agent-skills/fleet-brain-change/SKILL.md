@@ -49,8 +49,8 @@ token.
 current. Work in a linked worktree of that clone (`git -C <clone> fetch -q && git -C <clone> worktree add
 --no-track ../kas-wt-<topic> -b <branch> origin/main`), commit there, land with
 `git push origin HEAD:main` (rejected: fetch, rebase, push again), and remove the worktree and branch only
-when `git rev-list origin/main..HEAD` is empty. An uncommitted edit left in the main checkout blocks
-kb-sync's ff-only pull on that repo silently and indefinitely.
+when `git rev-list origin/main..HEAD` is empty. An uncommitted edit left in the main checkout makes
+kb-sync refuse the repo, silently, as soon as origin changes the same file.
 
 No agent writes a handoff into `kb-agent-shared`: handoffs are relayed in chat or kept in a
 ledger repo no agent auto-loads (the Claude Fleet Codex docs, `multi-agent-governance.md`).
@@ -108,8 +108,8 @@ For each target agent `<AGENT>` with brain repo `<BRAIN>`:
    *nothing*. The classic trigger is a path you already moved: after `git mv skills/x
    skills/y`, the rename is staged but `git add skills/x` is now fatal. Ungated, the commit
    still runs, goes out carrying only whatever was already staged, gets pushed — and leaves your real
-   content changes **uncommitted in a dirty tree**, which is the condition that makes the sync job
-   skip that repo silently and forever (see Gotchas). Both halves of the damage are invisible unless
+   content changes **uncommitted in a dirty tree**, and the sync job refuses that repo, silently, as
+   soon as origin changes one of those files (see Gotchas). Both halves of the damage are invisible unless
    you look. Always finish with `git status --porcelain` and `git pull --ff-only`, and read the output.
 5. **Verify** the change resolves and the working tree is clean of anything you did not intend.
 6. If the change is common to all, remember it likely belonged in `shared/` — reconsider before
@@ -129,12 +129,12 @@ For each target agent `<AGENT>` with brain repo `<BRAIN>`:
   so `git commit -F - <<EOF … EOF` runs, and only the following line beginning with `&&` fails to
   parse. You get `syntax error near unexpected token '&&'`, which reads like nothing happened — while
   the commit has in fact been made and the push has not. That is precisely the committed-but-unpushed
-  state that makes an ff-only sync skip the repo silently and forever. **Write the commit message to a
+  state in which an ff-only sync refuses the repo, silently, as soon as origin gets a new commit. **Write the commit message to a
   world-readable file and use `git commit -F <file>`**, keeping the whole chain on one line; never
   terminate a heredoc mid-chain. And when a run reports a syntax error, still check `git log` and
   `git status` before retrying: the retry will say "nothing to commit", which looks like a second
   failure and is not.
-- **Never leave a clone dirty — the sync job skips it silently and forever.** The sync pulls
+- **Never leave a clone dirty — sooner or later the sync job skips it, and says so only in its log.** The sync pulls
   `--ff-only`, so an uncommitted edit makes the sync refuse the repo as soon as origin changes the same
   file, and from then on the agent keeps loading stale governance with no error anywhere. After any edit-and-push, confirm
   `git status` is clean and `git pull --ff-only` succeeds.

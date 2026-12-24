@@ -39,7 +39,8 @@ where:
   tmux) and are reachable from any device via Claude Code **Remote Control** (web, iOS/Android, desktop).
 - **Portability and security are one clean boundary** — Git is the portable source of truth; a single
   explicit provisioning step applies it to a live box; a 15-minute auto-sync only ever refreshes inert
-  data. Moving to a new VPS is: create the users, restore one secret per agent, then one command each.
+  data. Moving to a new VPS is: create the users, restore the secrets, install
+  the host services once, then one command per agent.
 - **The surface is small and yours** — no extra gateway to keep patched, no black-box memory layer,
   secrets never live in Git.
 
