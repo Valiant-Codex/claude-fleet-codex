@@ -34,10 +34,10 @@ is a deployable agent.
 It is also the **security boundary**. `claude-settings.json` is the permission allowlist, and it is
 deliberately installed by the explicit, human-run provisioning step — not by the 15-minute auto-sync
 that refreshes the rest of the repo. Inert data syncs automatically; anything that grants capability
-requires a person to run a command. See ``docs/config-model.md``.
+requires a person to run a command. See the config-model page of the Claude Fleet Codex docs.
 
 ## What does **not** belong here
 
 Secrets, of any kind. Tokens, API keys and MCP credentials are restored out-of-band into files outside
-git (`~/.config/<agent>/secrets.env`, `~/.claude.json`). `.mcp.json` at the repo root references them as
+git (`~/.claude.json`, mode 600). `.mcp.json` at the repo root references them as
 `${ENV}` placeholders and never contains a value.

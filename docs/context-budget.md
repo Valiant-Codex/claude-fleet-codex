@@ -30,13 +30,13 @@ The root agent again on 2026-12-24, Claude Code 2.1.358, by the method below:
 | Skill + slash-command listings | 4,446 | 7% |
 | **Total** | **62,192** | |
 
-The two disagree on one point, and that is the lesson. In the first, own content was the small slice. Five
+The two disagree on one point, and that is the lesson. In the first, own content was the small slice. Four
 months later that agent's always-on prose had grown about fourfold (a second agent's scope folded in, an
 imported file of standing decisions, a longer index) and weighed as much as all its MCP servers. **Measure
 before you trim, and measure again later.**
 
-**In the first measurement, own content was ~11–20% of the budget.** The contract, the memory index, the skills — everything
-you author and agonize over — was the smallest slice, and trimming prose was optimizing the wrong layer. On
+**In the first measurement, `CLAUDE.md` plus the memory index was ~11–20% of the budget**, and on the root
+agent less than half of what the MCP tool names cost: trimming its prose was optimizing the wrong layer. On
 this deployment, an aggressive edit of every agent contract would have recovered maybe 1,000 tokens
 out of 38,000, while two configuration changes recovered 15,000.
 
@@ -67,7 +67,7 @@ Corollaries worth knowing:
 The fix is not to delete a useful server; it is to stop paying for it when you are not using it.
 
 ```
-mcp-park status                    # attached / parked
+mcp-park status <server>           # attached / parked / not configured
 mcp-park on  <server> --restart <topic>
 mcp-park off <server> --restart <topic>
 ```

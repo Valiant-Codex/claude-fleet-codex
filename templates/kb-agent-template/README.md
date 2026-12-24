@@ -73,8 +73,7 @@ over submodule.
 3. Confirm the committed `shared` symlink resolves to the sibling `../kb-agent-shared` clone.
 4. `provision-agent` symlinks the root `CLAUDE.md` to `~/CLAUDE.md` and installs
    `deploy/claude-settings.json` into the runtime's settings location.
-5. Provide real secrets **out of git** (an untracked env file the runtime reads for `${ENV}` values in
-   `.mcp.json`).
+5. Provide real secrets **out of git**, in `~/.claude.json` (mode 600), where the session reads its MCP servers.
 
 ## Secrets
 

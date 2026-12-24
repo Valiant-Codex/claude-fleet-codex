@@ -110,8 +110,14 @@ Your agent runs as its own Linux user (not root's login). Pick a short name — 
 ```bash
 adduser root-agent                       # set a password when prompted; fill the rest with Enter
 usermod -aG sudo root-agent              # give it administrator rights
+echo 'root-agent ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/root-agent
+chmod 440 /etc/sudoers.d/root-agent && visudo -cf /etc/sudoers.d/root-agent     # must say: parsed OK
 loginctl enable-linger root-agent        # keep its sessions running even when nobody is logged in
 ```
+
+**Why no password for `sudo`?** The agent works without a terminal and cannot type one. It also means that
+whoever drives this agent is administrator of the box: that is the design, and the reason only one agent gets
+it.
 
 **Why linger?** Without it, the agent's background sessions would stop the moment you log out, and
 wouldn't come back after a reboot. Linger keeps them alive 24/7 — which is the whole point.
@@ -131,7 +137,8 @@ As the **agent user** (the `su - root-agent` shell from step 5), install Claude 
 claude            # the first run walks you through signing in to your Claude account
 ```
 
-Sign in with the account that has your Claude subscription. Once it works, you can quit (`Ctrl-C`).
+If the shell says `claude: command not found` right after the install, type `exit`, then `su - root-agent`
+again: the new shell picks it up. Sign in with the account that has your Claude subscription. Once it works, you can quit (`Ctrl-C`).
 
 ## 7. The GitHub side (org + a bot account for the agent)
 
@@ -145,7 +152,8 @@ Your agent stores its brain and config in GitHub. Two things to create in a brow
 The token wiring has a few specifics (accepting invites, `hosts.yml`, git identity) — follow the
 detailed runbook:
 [`github-access.md`](../templates/root-agent-skills/manage-agents/references/github-access.md).
-When you're done, `gh auth status` should succeed as the agent user.
+When you're done, both of these should answer as the agent user: `gh auth status`, and
+`git config --global --get-regexp credential` (it names `gh`: without it git itself has no password).
 
 ## 8. Hand the rest to the agent
 

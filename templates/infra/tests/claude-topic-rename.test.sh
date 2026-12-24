@@ -142,4 +142,12 @@ reset; app 'Nome App (Test)' user
 expect "rename back to the registry's name is not a no-op" "0" "$(run rename "$key" 'Old Name')"
 expect "  …it forks"                         "stop,restart" "$(calls)"
 
+reset; app 'Nome App (Test)' user
+expect "rename to the name the app already shows" "0" "$(run rename "$key" 'Nome App (Test)')"
+expect "  …still brings the registry up to date" "Nome App (Test)" "$(reg)"
+reset; app 'Nome App (Test)' user; chmod a-w "$repo/deploy"
+expect "a registry that cannot be written does not stop list" "0" "$(run list)"
+expect "  …which shows the app's name"           "1"          "$(grep -c 'Nome App (Test)' "$t/out")"
+chmod u+w "$repo/deploy"
+
 exit "$fail"

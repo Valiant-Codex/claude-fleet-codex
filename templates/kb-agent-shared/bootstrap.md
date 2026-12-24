@@ -53,14 +53,13 @@ Give each agent a short, memorable name and one of the shared archetypes:
 - **dev-agent** — dedicated build/dev agent for the website, small web apps, and automation
   engineering; self-contained token + deploy rights, never root (`kb-agent-dev-<name>`).
   See the Claude Fleet Codex docs (`multi-agent-governance.md`).
-- Scaffold further agents from `kb-agent-template`.
+- Scaffold further agents from the brain template of the Claude Fleet Codex repo (`manage-agents` skill).
 
 **Deprecated / historical**
 
 - Retired runtimes and superseded KB-sync layers stay recorded in `decisions/` but do not override this
   section unless explicitly reintroduced.
-- Superseded work-management tooling: see the Claude Fleet Codex docs (`multi-agent-governance.md`). Your current work tracker
-  (e.g. Jira/Linear) is the active choice.
+- Your current work tracker (e.g. Jira/Linear) is the active choice; record what it replaced in `decisions/`.
 
 ## Bootstrap
 

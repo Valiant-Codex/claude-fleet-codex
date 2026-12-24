@@ -32,8 +32,8 @@ Use the closest template only when an existing document cannot be expanded clean
 ## OKF Frontmatter Standard
 
 **The contract lives in exactly one place: `skills/knowledge-governance-workflow/SKILL.md`.**
-Read it there — required and recommended fields, the closed `type` vocabulary, and the two
-directories exempt by design.
+Read it there — required and recommended fields, the closed `type` vocabulary, and the
+exemptions.
 
 It is deliberately not restated here. This section used to carry its own copy, and being the copy
 new documents are scaffolded against, it was the copy that propagated: it listed a different

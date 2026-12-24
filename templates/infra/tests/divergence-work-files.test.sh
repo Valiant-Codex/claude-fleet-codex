@@ -122,7 +122,7 @@ expect "the same outside work/ still fires" "1" "$(dorm | grep -c "active.md:4 n
 new_repo
 put work/w.md --- "type: work" "state: open" ---
 put inv.md --- "type: invented-kind" ---
-fm() { ( FAILS=0; DRIFT_LOG=""; drift(){ echo "DRIFT $*"; }; source "$t/fm.sh"; check_frontmatter "$R" kb-agent-x-fake; echo "FAILS=$FAILS" ) 2>&1; }
+fm() { ( FAILS=0; DRIFT_LOG=""; DRIFT_NAMES=""; drift(){ echo "DRIFT $*"; }; source "$t/fm.sh"; check_frontmatter "$R" kb-agent-x-fake; echo "FAILS=$FAILS" ) 2>&1; }
 expect "a type: work file passes" "0" "$(fm | grep -c 'work/w.md')"
 expect "an invented type is still reported" "1" "$(fm | grep -c "inv.md has type 'invented-kind', outside the closed vocabulary")"
 expect "and counted" "FAILS=1" "$(fm | grep '^FAILS=')"

@@ -33,7 +33,7 @@ is intentional. Own its maintenance in your deploy procedure: **add a name subst
 a production service, remove it when you tear one down** (a stale entry alarms forever, which teaches
 you to ignore the monitor).
 
-Two properties keep it trustworthy:
+Four properties keep it trustworthy:
 - **Hysteresis** — most problems must persist **2 cycles** before a `/fail`, so a single blip doesn't
   page you. The exception is **memory exhaustion**, which alarms on **first** detection
   (`MONITOR_MEM_MIN_PCT`): hysteresis assumes the second cycle will still run, and a box deep into
@@ -66,7 +66,8 @@ found". See [`runtime.md`](runtime.md), "`active` is not
 2. Create a check on healthchecks.io — **period ~5 min, grace ~20 min** — and connect it to **Telegram**
    (or email/Slack/etc.).
 3. Put its ping URL into `/etc/agentic-monitor.env` (mode 600, **not in Git**) as `HC_URL`.
-   Optionally add a second check as `UPDATE_HC_URL` for the daily divergence + update report — it feeds the
+   Add a second check as `UPDATE_HC_URL` for the daily divergence + update report. It is required: without it that
+   check exits 2, its unit fails, and this monitor reports it. It feeds the
    [patch-management skill](../templates/root-agent-skills/patch-management/SKILL.md) (security auto,
    feature bumps deliberate).
 
@@ -75,7 +76,7 @@ found". See [`runtime.md`](runtime.md), "`active` is not
 HC_URL=<HC_URL>
 DISK_MAX=90
 MONITOR_EXPECT_CONTAINERS="traefik dokploy"     # if you run Dokploy
-MONITOR_HTTP_CHECKS="traefik=http://localhost:80 dokploy=http://localhost:3000"
+MONITOR_HTTP_CHECKS="traefik=http://localhost:80 dokploy=http://localhost:3000"     # if you run Dokploy
 ```
 
 ## Operating it

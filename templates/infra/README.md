@@ -15,7 +15,7 @@ the Claude Fleet Codex docs (`secrets.md`)).
 | `systemd/claude-topic@.service` | Per-agent **user** unit that supervises one `claude --remote-control` session (survives crash + reboot, no tmux). |
 | `systemd/kb-sync.{service,timer}` | Host timer that fast-forwards every agent's git clones every 15 min (Tier-2: inert data only). A pull that hangs is stopped after 120 s (`KB_SYNC_PULL_TIMEOUT`) and the other repos still sync; a run past ten minutes becomes a failed unit. |
 | `systemd/agentic-monitor.{service,timer,env.example}` | Host timer (~5 min) — health check + dead-man's-switch heartbeat to healthchecks.io. See the Claude Fleet Codex docs (`monitoring.md`). |
-| `fleet-dormant` | Agents that are deliberately asleep. Read by both `install-host-services --enable-writers` (skips them) and `agentic-divergence-check` (inverts its timer assertion). Empty means none. |
+| `fleet-dormant` | Agents that are deliberately asleep. Read by `install-host-services --enable-writers` (skips them), `agentic-divergence-check` (inverts its timer assertion), `claude-topic rotate-all --agent` (refuses) and `claude-routine` (their routines do not run). Empty means none. |
 | `systemd/agentic-divergence-check.{service,timer}` | Daily structural drift check + OS/Dokploy update report, alarmed via its own healthchecks.io ping. See the Claude Fleet Codex docs (`divergence-check.md`). |
 | `systemd/memory-mirror@.{service,timer}` | Per-agent nightly mirror of the runtime's auto-memory into the brain repo (an unattended writer — enabled per agent by `provision-agent`, with disclosure). |
 | `scripts/install-host-services` | Installs **and enables** the host timers above, and derives `installed.manifest` from what it installs. Run once per box. |
@@ -30,7 +30,8 @@ the Claude Fleet Codex docs (`secrets.md`)).
 ```bash
 # 1) host services (once)
 sudo ./scripts/install-host-services
-#    then set the real HC_URL secret:  sudo nano /etc/agentic-monitor.env   (mode 600)
+#    then set the two secret ping URLs, HC_URL and UPDATE_HC_URL (two separate healthchecks.io checks):
+#    sudo nano /etc/agentic-monitor.env   (mode 600)
 
 # 2) per agent (once each) — ORG is your GitHub org that owns the repos
 ORG=<your-github-org> ./scripts/provision-agent <unix-user> <brain-repo>

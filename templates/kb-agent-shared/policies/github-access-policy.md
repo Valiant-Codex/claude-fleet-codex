@@ -1,7 +1,7 @@
 ---
 type: policy
 title: GitHub Access Policy
-description: How agents authenticate to GitHub — dedicated bot accounts with least-privilege, per-repo, fine-grained tokens.
+description: How agents authenticate to GitHub — dedicated bot accounts, least-privilege grants per repo, and which type of token to use.
 tags:
 - policy
 - github
@@ -89,7 +89,7 @@ Either way, a token cannot exceed the bot account's own repo access.
 
 ### Wiring on the server
 
-`gh auth login --with-token` **rejects classic tokens lacking `read:org`**. Wire instead by writing the token directly into that Unix user's `~/.config/gh/hosts.yml` (mode 600) — the standard `gh auth git-credential` helper then serves it to git, and `gh api` uses it too. For example:
+`gh auth login --with-token` **rejects classic tokens lacking `read:org`**. Wire instead by writing the token directly into that Unix user's `~/.config/gh/hosts.yml` (mode 600) — then run `gh auth setup-git` once as that user, so that git uses the `gh auth git-credential` helper. `gh api` reads the file by itself. For example:
 
 ```yaml
 # ~/.config/gh/hosts.yml  (mode 600, owned by the agent's Unix user)

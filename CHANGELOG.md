@@ -19,11 +19,18 @@ milestone.
   no procedure shipped.
 - `knowledge-governance-workflow`: how to read a decision record and tell whether it has been superseded.
 - `fleet-monitoring`: two known causes of a false "behind origin" line.
+- `templates/infra` and `templates/kb-agent-shared` ship a `.gitignore`, as `docs/secrets.md` already said.
 
 ### Changed
 
 - **`claude-topic list` prints the name first and the key last.** A script that reads its columns must change;
   `list --json` is unchanged.
+- **`agentic-monitor.env.example` ships `MONITOR_EXPECT_CONTAINERS` and `MONITOR_HTTP_CHECKS` empty**, with the
+  Dokploy values in a comment: a box without Dokploy alarmed forever. A box with it must fill them in.
+- The brain template's `CLAUDE.md` imports `memory/distilled-memory.md`, as `agent-template.md` and `agent-audit`
+  already said.
+- A dead bridge is repaired with `fork` first in every message and comment; some still said `rotate`.
+- `README_AGENT.md` copies the root-agent skills into its brain and commits what `provision-agent` leaves behind.
 - `work-tracking`, the memory policy, the brain template, `docs/` and the READMEs say when work gets a file: more
   than 5 things to deliver, or 2 or more with any still open at the end of the day or done while the owner is
   away. Below that, a numbered list in chat answered row by row. Reason: "more than one session" separated
@@ -33,17 +40,40 @@ milestone.
 - The four root-agent skills say in their description when to use them.
 - `README.md`: the OpenClaw and Hermes Agent comparison checked again in December 2026; both keep Markdown memory,
   have their own apps and can run several agents.
-- `docs/context-budget.md`: a second measurement (2.1.358). Own content is no longer the smallest slice.
+- `docs/context-budget.md`: a second measurement (2.1.358): own content now weighs as much as the MCP listings.
 - `docs/getting-started.md`: Hetzner plans and prices of December 2026 (CX22 and CX32 are withdrawn), the console's
   root password, the Tailscale re-check.
 - `docs/console.md`: the Work, Routines and Backups pages of the reference console.
 
 ### Fixed
 
+A whole-repo review and a simulated first install found these. **Bring-up, where a newcomer got stuck:**
+
+- `docs/getting-started.md` never made `sudo` passwordless, which `README_AGENT.md` checks for.
+- `github-access.md` never ran `gh auth setup-git`, so `gh` worked and `git` on a private repo did not.
+- `README_AGENT.md` never marked the home folder as trusted; it ran the monitor's dry run before `HC_URL` was
+  set; `UPDATE_HC_URL` was called optional and is not.
+- `docs/portability.md`, `docs/secrets.md` and `agent-ops-and-portability.md` left `install-host-services` out of
+  the recovery steps. `manage-agents` copied files into folders that did not exist yet.
+- The brain template named files it does not ship, which the daily check reports as drift.
+
+**Scripts:**
+
+- `agentic-divergence-check`: a host without Dokploy was drift every day; a new frontmatter finding on a red check
+  was never told.
+- `memory-mirror`: one deleted memory failed the unit again on every quiet night after it.
+- `provision-agent`: a failed clone did not stop it; a topic that died at once was reported as up.
+- `install-host-services`: run from its installed copy it died without a word.
+- `claude-topic`: a failed registry write during `rename` left the topic stopped; `new` advised editing the registry
+  by hand; `archive` recorded the old name.
+- `claude-routine approve` refuses a definition that `enable` and `exec` would refuse.
+
+**Docs and skills:**
+
 - `docs/monitoring.md` still said topics are rotated at every boot (retired in 0.10.0).
 - `docs/memory.md` said Git wins over the runtime memory; the policy says the live system decides.
 - `docs/getting-started.md` did not install `python3-yaml`, which the daily divergence check needs.
-- `manage-agents`, removal: a stopped topic kept its enablement link, and the roster line went after the user.
+- `manage-agents`, removal: a stopped topic kept its enablement link, and routines were not mentioned.
 - `fleet-monitoring` listed four of the seven settings `agentic-monitor` reads.
 - `docs/divergence-check.md` named a test file that does not exist; `docs/app-layer.md` named a console removed in
   November; the 0.15.3 entry below had no link.

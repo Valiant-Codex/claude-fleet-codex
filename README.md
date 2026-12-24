@@ -57,7 +57,7 @@ These were the design drivers — if you share them, this repo is for you:
 | **Brains you own** | The whole contract lives in one `CLAUDE.md` plus `memory/` and `skills/`, in Git, per agent. Claude Code only — Remote Control is the reason this stack exists, and the brain files are the harness's own. What ports to another harness is the shape (brains in Git, a shared governance repo, one provisioning boundary), not the files — the accounting is in [`docs/portability.md`](docs/portability.md). |
 | **Talk to agents from anywhere** | Claude Code Remote Control surfaces each session on web/mobile/desktop — the reason this happy path is Claude Code. |
 | **Minimal attack surface** | One privileged agent, unprivileged others; no extra always-on gateway; a root-owned wrapper no agent can rewrite. |
-| **Recover / migrate in minutes** | `clone + provision-agent`. Nothing important lives only on the box. See [`docs/config-model.md`](docs/config-model.md). |
+| **Recover / migrate in minutes** | Restore the secrets, clone, `install-host-services` once, `provision-agent` per agent. Nothing important lives only on the box. See [`docs/config-model.md`](docs/config-model.md). |
 | **Fail loud, cheaply** | A host-level dead-man's-switch heartbeats an external service; silence is the alarm. See [`docs/monitoring.md`](docs/monitoring.md). |
 
 ## How this compares to OpenClaw and Hermes Agent
@@ -132,7 +132,7 @@ a VPS, reaching it via Tailscale, and locking it down so nothing is exposed. The
 
 1. **Subscribe to Claude** (a plan that includes Claude Code).
 2. **Rent a VPS (choose a debian-based distribution, like Ubuntu).**
-3. **Create a Unix user** for your root agent, give it `sudo`, and enable *linger*
+3. **Create a Unix user** for your root agent, give it `sudo` without a password (it cannot type one), and enable *linger*
    (`sudo loginctl enable-linger <user>` — this keeps the agent's sessions running even when no one is
    logged in, so they survive reboots).
 4. **Create a free GitHub organization.**

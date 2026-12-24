@@ -27,7 +27,7 @@ run(){ # $@ = drift findings raised before the updates section; prints the pings
     apt-get(){ local n; n="$(cat "$t/apt-get-fails")"; [ "$n" -gt 0 ] || return 0
       echo $((n-1)) > "$t/apt-get-fails"; [[ " $* " == *" APT::Update::Error-Mode=any "* ]] && return 100; return 0; }
     apt(){ echo "Listing..."; cat "$t/apt"; }
-    docker(){ echo "dokploy/dokploy:v1.0.0"; }
+    docker(){ case "${DOCKER:-dokploy}" in dokploy) echo "dokploy/dokploy:v1.0.0" ;; none) [ "$1" = info ] ;; down) return 1 ;; esac; }
     curl(){ local url="" body="" prev="" a leg=up
       for a in "$@"; do case "$a" in http*) url="$a" ;; esac; [ "$prev" = --data-raw ] && body="$a"; prev="$a"; done
       case "$url" in
@@ -44,6 +44,11 @@ run(){ # $@ = drift findings raised before the updates section; prints the pings
 }
 legs(){ run "$@" | cut -d' ' -f1 | paste -sd' '; }
 A="repo-a [agent-a]: 2 commit(s) behind origin"; A3="repo-a [agent-a]: 3 commit(s) behind origin"; B="repo-b [agent-a]: branch has no upstream"
+
+# --- a host without Dokploy ----------------------------------------------------------------------------
+reset
+expect "docker answers and has no Dokploy: a clean day" "up" "$(DOCKER=none legs)"
+expect "docker does not answer: unknown, so drift" "up FAIL" "$(DOCKER=down legs)"
 
 # --- one message for each new finding ----------------------------------------------------------------
 reset
@@ -107,5 +112,15 @@ expect "apt-get update failing is a finding" "1" "$(run | tail -1 | grep -c 'DRI
 expect "the count is still printed" "1" "$(grep -c '^20.*OS: 0 upgradable' "$t/out")"
 reset; echo 1 > "$t/apt-get-fails"
 expect "failing once and then working is not" "up" "$(legs)"
+
+
+# --- a frontmatter finding is a finding like the others: named, so a new one is told -----------------
+fn="$(sed -n '/^check_frontmatter(){/,/^}/p' "$here/scripts/agentic-divergence-check")"
+if [ -n "$fn" ]; then
+  mkdir -p "$t/kb"; echo 'no frontmatter' > "$t/kb/x.md"
+  names="$( FAILS=0; DRIFT_LOG=""; DRIFT_NAMES=""; eval "$(grep -E '^drift\(\)' "$here/scripts/agentic-divergence-check")"; eval "$fn"; runuser(){ while [ "$1" != -- ]; do shift; done; shift; "$@"; }
+    check_frontmatter "$t/kb" brain >/dev/null 2>&1; printf '%s' "$DRIFT_NAMES" )"
+  expect "a file without frontmatter is in the compared names" "1" "$(grep -c 'x.md' <<< "$names")"
+else expect "frontmatter function found" 1 0; fi
 
 exit $fail

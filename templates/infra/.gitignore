@@ -1,0 +1,24 @@
+# Secrets — MCP/runtime credentials are injected at runtime, never committed
+secrets.env
+*.secret
+.env
+.env.*
+*.env
+!*.env.example
+*.key
+*.crt
+*.pem
+hosts.yml
+
+# Volatile runtime state (machine-local, not part of the durable brain)
+.claude/settings.local.json
+settings.local.json
+.claude.json
+.claude.json.bak
+
+# Node / tooling
+node_modules/
+
+# OS / editor
+.DS_Store
+*.swp

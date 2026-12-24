@@ -19,7 +19,7 @@
 # that bridge — a hard reboot did, for eleven of twelve topics — the session announces a
 # dead id, logs "/remote-control is active" to its own transcript, and is unreachable
 # forever while this unit reports active and enabled. Every automated signal stayed green
-# through a total outage. The recovery is a NEW conversation: `claude-topic rotate <key>`.
+# through a total outage. The recovery is `claude-topic fork <key>` (same history, new bridge).
 # After any hard reboot, run `claude-topic urls` and actually open them.
 #
 # Install: `provision-agent <unix-user> <brain-repo>` does all of it (wrapper, this unit, linger,

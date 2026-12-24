@@ -72,7 +72,8 @@ if ! asU 'gh auth status >/dev/null 2>&1'; then
        "  Restore the bot token to ~$U/.config/gh/hosts.yml (mode 600) first — it is a secret," \
        "  never in git. Then set the git identity and re-run:" \
        "    git config --global user.name  <bot-username>" \
-       "    git config --global user.email  <id>+<bot-username>@users.noreply.github.com"
+       "    git config --global user.email  <id>+<bot-username>@users.noreply.github.com" \
+       "    gh auth setup-git"
 fi
 
 # 0b) Wrapper preconditions — READ-ONLY git checks, done BEFORE anything is mutated.
@@ -154,7 +155,9 @@ fi
 asU "mkdir -p '$BASE'"
 for r in "$BRAIN" kb-agent-shared; do
   if asU "[ -d '$BASE/$r/.git' ]"; then echo "  [skip] $r already cloned"
-  else asU "git -C '$BASE' clone $ORG_URL/$r.git" && echo "  [ok] cloned $r"; fi
+  else asU "git -C '$BASE' clone '$ORG_URL/$r.git'" \
+         || fail "could not clone $r as '$U' — repo name? bot access? 'gh auth setup-git' run as '$U'?"
+       echo "  [ok] cloned $r"; fi
 done
 
 # 3) Symlinks — shared, CLAUDE.md, topic (all idempotent).
@@ -309,6 +312,11 @@ asU '
         if claude-topic remember "$key" >/dev/null 2>&1; then remembered=1; break; fi
         sleep 1
       done
+      # `enable --now` answers before claude has had time to fail: look again before calling it up.
+      if [ "$remembered" = 0 ]; then
+        st="$(systemctl --user is-active "claude-topic@${key}.service" 2>/dev/null || true)"
+        [ "$st" = active ] || { echo "  [FAIL] topic ${key} did not stay up (${st:-unknown}) — claude installed, logged in, home folder trusted?"; rc=1; continue; }
+      fi
       [ "$remembered" = 1 ] || echo "  [warn] topic ${key} started but no sessionId stored yet — run: claude-topic remember ${key}"
     fi
   done < <(awk -F"\t" "\$1 !~ /^[[:space:]]*(#|\$)/ {print \$1}" "$REG")

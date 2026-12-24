@@ -72,7 +72,7 @@ a third-party plugin is worth adopting; its update channel and its hooks are not
 
 In the reference deployment (see [`reference-architecture.md`](reference-architecture.md)):
 
-- the **root-agent (Durin)** runs Dokploy on the VPS, owns the Cloudflare zone (Tunnel + Access in front
+- the **root-agent** runs Dokploy on the VPS, owns the Cloudflare zone (Tunnel + Access in front
   of admin UIs like Dokploy's), runs the daily backups, and operates the
   `agentic-monitor` heartbeat;
 - the **root-agent** owns the application layer since 2026-08-22, but never builds or deploys as

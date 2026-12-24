@@ -84,7 +84,7 @@ These are **not** OKF documents and must not carry frontmatter:
    it is written. `agentic-divergence-check` skips the whole `output-styles/` directory, the same way
    it skips `auto/`.
 
-Before 2026-08-07 these two exemptions were unwritten, so 31% of the fleet's Markdown "violated" a rule
+Before 2026-08-07 the first two exemptions were unwritten, so 31% of the fleet's Markdown "violated" a rule
 that was never intended to reach it. Excluding them, conformance is near-total.
 
 **Recommended (OKF spec §4.1):**

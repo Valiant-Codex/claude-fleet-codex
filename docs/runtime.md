@@ -30,7 +30,7 @@ Two details are baked into the unit because they bite otherwise:
   systemd supervises Claude directly.
 - **PATH + trust:** systemd's default PATH lacks `~/.local/bin` and `~/.local/node/bin`; the unit sets
   them. A headless Claude also blocks on the first-run "trust this folder?" prompt — pre-accept it once
-  per agent home in `~/.claude.json`.
+  per agent home in `~/.claude.json` ([`README_AGENT.md`](../README_AGENT.md), section 5).
 
 ## The control surface = `claude-topic`
 
@@ -183,7 +183,8 @@ v2.1.232, when the server reports that session gone, Claude Code mints a replace
 away to obtain a bridge the runtime keeps. **This depends on runtime ≥ 2.1.232**; the vendor's own
 "reconnect history" note shows that behaviour changed four times between 2.1.200 and 2.1.232.
 
-Two things replace it. `claude-topic run` now waits (bounded, fails closed) for the API host to answer
+Two things replace it. `claude-topic run` now waits for the API host to answer (120 s at most, then it warns and starts
+anyway)
 before exec'ing `claude` — a real HTTP status, not curl's `000` for "nobody answered", which passed the
 wait until 0.15.0, and a probe that hangs counts towards the bound: with rotation gone, nothing else restarts a topic that came up before the
 network and stayed alive with Remote Control off — the old boot unit was, by accident, that late-boot
@@ -236,7 +237,8 @@ claude-routine run-now <agent> <name>           # root: one run, now
 claude-routine delete <agent> <name>            # root: units, approval and runs (the file is git's)
 ```
 
-`enable` and `run-now` write `routine-<agent>-<name>.{service,timer}` into `/etc/systemd/system`
+`enable` writes `routine-<agent>-<name>.service` and `.timer` into `/etc/systemd/system`; `run-now` writes
+only the service unless the routine is already enabled
 (`approve` rewrites them for an enabled routine) — the one place units are written outside
 provisioning ([`config-model.md`](config-model.md)). Approvals and run records live under
 `/var/lib/claude-routines`, not in git: a rebuilt box approves its routines again. Each run is `claude -p`

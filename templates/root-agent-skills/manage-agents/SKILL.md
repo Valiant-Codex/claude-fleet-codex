@@ -18,14 +18,14 @@ timestamp: 2026-07-24T00:00:00Z
 The privileged **root-agent** owns the full agent lifecycle on `<VPS_HOST>` (it has sudo; the other
 agents do not). This is the actionable procedure; the deep model lives in
 `references/agent-ops-and-portability.md`, `references/github-access.md`, and
-`policies/github-access-policy.md`. Read those for detail; this runbook sequences the whole job and
+`shared/policies/github-access-policy.md`. Read those for detail; this runbook sequences the whole job and
 captures the gotchas that actually bite.
 
 ## When to use
 
 The owner asks to **add**, **reconfigure**, or **remove** an agent, or to manage an agent's topic
 sessions. First confirm the agent is justified (does the task deserve its own identity, bot, and blast
-radius? — see `docs/multi-agent-governance.md`) and record a decision if it's a new agent.
+radius? — see the Claude Fleet Codex docs (`multi-agent-governance.md`)) and record a decision if it's a new agent.
 
 ## Prerequisites
 
@@ -46,13 +46,6 @@ Naming: role `<ROLE>`, short name `<AGENT>` (the Unix user), brain repo
 The bot account, its email (Google Group `<AGENT>-agent@<your-domain>`), least-privilege repo access,
 and the token all come from that runbook. Do it first: **do not duplicate those steps here.** Its
 output is a working bot with a token to be restored on-box (step (c) fails fast without it).
-
-⚠️ **Do the first-ever interactive Claude login now, before step (c) — not after.** As the new user:
-`ssh <AGENT>@<VPS_HOST>` → `claude` → log in with the owner's account → quit. The order matters: if a
-topic session first starts *unauthenticated*, it registers a sessionId that never gets a transcript on
-disk, and every later `claude-topic restart` then correctly refuses to resume a conversation that does
-not exist. Recovering costs a `claude-topic restart --new <key>` and loses nothing, but it is avoidable
-noise — log in first.
 
 ### (a2) Seed the brain repo — `provision-agent` cannot invent it
 
@@ -79,14 +72,14 @@ sudo useradd -m -s /bin/bash -c "<AGENT>" <AGENT>
 sudo loginctl enable-linger <AGENT>
 
 # 2. Restore the bot token out-of-band (secret, never in git) — see the GitHub-access runbook step 6:
-#    write ~<AGENT>/.config/gh/hosts.yml (mode 600), set git user.name/user.email from ~.
+#    write ~<AGENT>/.config/gh/hosts.yml (mode 600), set git user.name/user.email from ~, run `gh auth setup-git`.
 
 # 3. Runtime: install Node + Claude Code. If cloning from another agent for a deterministic, offline,
 #    identical version:
 #    NOTE: ~/.local/node is a SYMLINK — copy the DEREFERENCED real dir or you copy a dangling link.
+sudo mkdir -p /home/<AGENT>/.local/bin /home/<AGENT>/.local/share
 sudo cp -a "$(readlink -f /home/<other-agent>/.local/node)" /home/<AGENT>/.local/node
 sudo cp -a /home/<other-agent>/.local/share/claude /home/<AGENT>/.local/share/claude
-sudo mkdir -p /home/<AGENT>/.local/bin
 sudo ln -sf ../node/bin/node /home/<AGENT>/.local/bin/node
 sudo ln -sf ../node/bin/npx  /home/<AGENT>/.local/bin/npx
 sudo ln -sf ../node/bin/npm  /home/<AGENT>/.local/bin/npm
@@ -104,6 +97,11 @@ pj['hasTrustDialogAccepted']=True; pj['hasCompletedProjectOnboarding']=True
 json.dump(d,open(p,'w'))
 PY
 ```
+
+⚠️ **Then do the first interactive Claude login, before step (c).** `ssh <AGENT>@<VPS_HOST>` → `claude` → log
+in with the owner's account → quit. If a topic first starts *unauthenticated*, it registers a sessionId that
+never gets a transcript on disk, and every later `claude-topic restart` refuses to resume a conversation that
+does not exist (`claude-topic restart --new <key>` repairs it).
 
 ### (c) Apply the rest with `provision-agent` — do NOT do it by hand
 
@@ -145,7 +143,8 @@ What is **privileged-agent-only** is reaching *another* agent's topics. `claude-
 the caller's own repo via `kb-agent-*-$(id -un)`, so cross-agent work means becoming that agent:
 
 ```bash
-# Read-only across the fleet — what the owner usually means by "list them all".
+# Across the fleet — what the owner usually means by "list them all". (`list --json` never writes; plain
+# `list` may commit a name changed in the app.)
 for a in $(grep -v '^#' /usr/local/share/agentic/fleet-agents | grep .); do
   echo "=== $a ==="
   sudo -u "$a" -H bash -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); claude-topic list'
@@ -181,14 +180,18 @@ This, not REMOVE, is what the reference deployment has done, twice. Nothing is d
 agent is cheap; but the fleet needs an explicit way to say "asleep on purpose", because an absence cannot
 be told from an accident.
 
-**Keep** the Unix user, the home, the clones, the bot account and its token, and **the roster entry in
+**Keep** the Unix user, the home, linger (the monitor reports an agent it cannot reach), the clones, the bot
+account and its token, and **the roster entry in
 `fleet-agents`**: without the roster line, a brain is left on disk that no fleet script looks at.
 
 1. **Move the scope first**, and write the decision record: where the work went, and what would wake the
    agent.
 2. **Remove its topics**, as that agent: `claude-topic archive <key>`, or `remove <key>` when the
    conversation is not worth keeping. Human-confirm with the owner.
-3. **Disable its nightly writer:** `sudo systemctl disable --now memory-mirror@<AGENT>.timer`. Its repo is
+3. **Stop what runs on its own.** First save its last memories: `sudo memory-mirror <AGENT>`, and read the
+   result. Then `sudo claude-routine disable <AGENT> <name>` for each routine in
+   `/etc/systemd/system/routine-<AGENT>-*.timer` (a dormant agent's routine refuses to run, and fails every
+   time), and `sudo systemctl disable --now memory-mirror@<AGENT>.timer`. Its repo is
    about to be archived, so a nightly push would fail and page the owner every night.
 4. **Add it to `infra/fleet-dormant`**, commit, push, and re-run `install-host-services`.
    `--enable-writers` skips the names in that file and `agentic-divergence-check` asserts their timer is
@@ -196,13 +199,14 @@ be told from an accident.
 5. **Reduce its allowlist before archiving.** An archived repo is read-only, and `provision-agent` applies
    `deploy/claude-settings.json` exactly as it stands when the agent wakes. Fix that file and push it first.
 6. **Mark its `CLAUDE.md` as dormant** and push: title `# <AGENT> — Bootstrap (dormant)`, past tense, what
-   happened and how to come back. The divergence check asserts that it says so.
+   happened and how to come back. Keep the untrusted-content rule: the divergence check asserts both, and an
+   archived repo cannot be corrected.
 7. **Move its live credentials** to whoever took over the work and delete the originals: look in
    `~/.claude.json` (`mcpServers`), `~/.git-credentials` and any secrets file. Moving a secret is a
    human-confirm gate. Take away its bot's write access to repos that are now someone else's; keep the
    grant on its own brain.
 8. **Archive the brain repo** on GitHub (the owner: it needs repo admin).
-9. Update the shared docs that list the agents: `bootstrap.md` and `policies/github-access-policy.md`.
+9. Update the shared docs that list the agents: `bootstrap.md` and `shared/policies/github-access-policy.md`.
 
 Do not copy a stdio MCP server (`npx -y <package>`) into the privileged agent's config along with the work.
 The runtime starts it at session start, outside the Bash tool, so no allow or deny rule sees it. Leave it
@@ -210,7 +214,9 @@ behind, or wrap it so it runs as an unprivileged user.
 
 **Waking it:** un-archive the repo, remove the dormant marker from `CLAUDE.md` and the name from
 `fleet-dormant`, check the allowlist, push, re-run `install-host-services`, then `provision-agent`, which
-turns the memory mirror back on. Give back only the grants it needs now.
+turns the memory mirror back on. Check that its bot token has not expired: `provision-agent` stops without it.
+Step 2 emptied its topic registry, so create its sessions again, as that agent: `claude-topic new "<Name>"`, or
+the archive restore above. Enable its routines again if it had any. Give back only the grants it needs now.
 
 ## REMOVE / decommission an agent  ⚠️ DESTRUCTIVE — human-confirm with the owner first
 
@@ -225,24 +231,28 @@ killed.
 sudo -u <AGENT> -H bash --noprofile --norc -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); for l in ~/.config/systemd/user/*.target.wants/claude-topic@*.service; do [ -L "$l" ] && systemctl --user disable --now "$(basename "$l")"; done; systemctl --user list-units "claude-topic@*" --all --plain --no-legend'
 #    the last command must print nothing; disable what it still lists.
 sudo loginctl disable-linger <AGENT>
-# 2. Disable its nightly memory-mirror timer (a leftover one FAILS nightly after userdel and pages
-#    the monitor every cycle until someone notices)
+# 2. Remove its routines (root units: stopping its topics does not touch them, and the verb refuses once the
+#    agent is off the installed roster), then its nightly memory-mirror timer (a leftover one FAILS nightly
+#    after userdel and pages the monitor every cycle until someone notices).
+ls /etc/systemd/system/routine-<AGENT>-*.service      # for each: sudo claude-routine delete <AGENT> <name>
 sudo systemctl disable --now memory-mirror@<AGENT>.timer
-# 3. Take it off the roster (and off fleet-dormant if it is there), commit AND push infra, then
-#    re-run install-host-services to refresh the installed copy. A stale line makes kb-sync, the
-#    monitor and the divergence check look for an agent that no longer exists.
+# 3. Take it off the roster (and off fleet-dormant if it is there), commit AND push infra.
+#    Do not install it yet: install-host-services refuses to drop an agent whose user and brain exist.
 sed -i '/^<AGENT>$/d' ~/github/<ORG>/infra/fleet-agents ~/github/<ORG>/infra/fleet-dormant
 # 4. Back up the home if anything un-pushed matters, then remove the user. Stopping its services does
 #    not reap stray processes: check first.
 ps -u <AGENT> -o pid,etime,args
 sudo tar czf /root/backup-<AGENT>-$(date +%F).tgz /home/<AGENT>   # holds its tokens: delete it once sure
 sudo userdel -r <AGENT>
+# 5. Right after: refresh the installed roster, or kb-sync, the monitor and the divergence check keep looking
+#    for an agent that no longer exists.
+cd ~/github/<ORG>/infra && sudo ./scripts/install-host-services
 ```
 
-5. GitHub (owner, or a token with org admin): **revoke the bot PAT**, remove the bot as collaborator or
+6. GitHub (owner, or a token with org admin): **revoke the bot PAT**, remove the bot as collaborator or
    delete the bot account, and **archive the brain repo**.
-6. **Record a decision** documenting the decommission.
-7. **Verify:** `sudo agentic-divergence-check` reports nothing about `<AGENT>`.
+7. **Record a decision** documenting the decommission.
+8. **Verify:** `sudo agentic-divergence-check` reports nothing about `<AGENT>`.
 
 ## Gotchas (learned the hard way)
 
@@ -261,7 +271,7 @@ sudo userdel -r <AGENT>
   fine-grained token still authenticates and still lists *public* repos, so it looks like it works.
   And one fine-grained token applies a single permission set to every repo it selects, so "brain +
   shared in one token" means **write on the shared governance repo**. Full detail and the definitive
-  test are in `policies/github-access-policy.md` §Token type.
+  test are in `shared/policies/github-access-policy.md` §Token type.
 - **An empty brain repo provisions "successfully" into a broken agent** — dangling `~/CLAUDE.md`, no
   topics. Seed the brain first; see step (a2).
 - **`loginctl enable-linger` is asynchronous.** It returns before the per-user systemd manager and its

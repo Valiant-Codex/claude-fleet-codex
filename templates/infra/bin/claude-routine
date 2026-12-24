@@ -542,7 +542,7 @@ def cmd_approve(args):
         if d is None:
             raise Refused(f'no routines/ directory for {agent}')
         data = read_definition_bytes(d, name)
-        parse_definition(data)
+        check_for_agent(agent, parse_definition(data))
     except FileNotFoundError:
         die(f'no routine {name} for {agent}')
     except Refused as e:

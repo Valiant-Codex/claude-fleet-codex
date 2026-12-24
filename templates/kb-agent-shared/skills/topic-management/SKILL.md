@@ -65,8 +65,8 @@ sed -n 's|.*/claude-topic@\([^/]*\)\.service.*|\1|p' /proc/self/cgroup
 ```
 
 That prints the key you are living in. If it matches the target, **stop and hand it to the owner** —
-it can be run from another topic, or by the privileged agent. Read-only commands (`list`, `urls`,
-`status`) are always safe on yourself.
+it can be run from another topic, or by the privileged agent. `urls`, `status` and `list --json` only
+read, and `list` at most commits a name changed in the app: all are safe on yourself.
 
 ## Creating a topic
 
@@ -143,8 +143,8 @@ Control>`.
   name". If the wrapper warns that the commit was local-only, fix it before moving on.
 - **If your repo already had unpushed commits**, the wrapper commits but deliberately does **not**
   push, so it doesn't publish unrelated half-finished work. Push it yourself when your tree is sane.
-- **A dirty worktree makes the sync timer skip your repo silently.** Leaving `topics.tsv` uncommitted
-  stops your brain from syncing at all, on a log line nobody reads.
+- **A dirty file can stop the sync silently.** If `topics.tsv` is left uncommitted and origin changes it too,
+  the pull is refused, and your brain stays behind until someone cleans it, on a log line nobody reads.
 - **Check `drift` before you restart anything.** `claude-topic status <key> --porcelain` prints a
   computed verdict: `no` means the stored pointer is the conversation you are actually having, `yes`
   means it is not and a restart would adopt the newer branch, `unknown` means it could not tell —

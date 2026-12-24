@@ -11,5 +11,8 @@
 #   - agentic-divergence-check              : inverts its timer assertion for these — a dormant
 #     agent's memory-mirror timer must be OFF, and an ENABLED one is drift.
 #
-# Waking an agent is: remove it here, un-archive its repo, re-enable its timer and topics.
+#   - claude-topic rotate-all --agent       : refuses these.
+#   - claude-routine                        : their routines do not run.
+#
+# Waking an agent is: the `manage-agents` skill, "Waking it".
 # (one Unix user per line — empty means no dormant agents)

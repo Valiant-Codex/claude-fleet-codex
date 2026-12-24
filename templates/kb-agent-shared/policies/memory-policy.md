@@ -9,9 +9,6 @@ tags:
 - canonical-brain
 status: active
 timestamp: 2026-12-22T00:00:00Z
-supersedes:
-- decisions/2026-07-03-openclaw-first-memory-stack.md
-- decisions/2026-06-28-memory-stack-design.md
 ---
 # Memory Policy
 
@@ -64,7 +61,7 @@ Do not save:
 - `distilled-memory.md` — standing decisions and closed questions only (see the tier model below).
 - `memory/auto/*.md` — machine-owned nightly mirror of the runtime store. **Never hand-edited.**
 - `decisions/*.md` — durable architecture/governance decisions.
-- `skills/*.md` — reusable procedures.
+- `skills/<name>/SKILL.md` — reusable procedures.
 - `tools/*.md` — tool registry and permissions.
 - `policies/*.md` — global rules.
 

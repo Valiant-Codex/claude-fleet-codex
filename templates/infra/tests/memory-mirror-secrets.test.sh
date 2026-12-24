@@ -98,4 +98,9 @@ printf '#!/bin/sh\necho /mem/leaked.md; exit 2\n' > "$t/bin/grep"; chmod +x "$t/
 PATH="$t/bin:$PATH" bash "$here/scripts/memory-mirror" "$u" > "$t/out" 2>&1; rm "$t/bin/grep"
 expect "a scan that fails part of the way still names what it found" "1 1" "$(grep -c 'scan FAILED' "$t/out") $(grep -c 'leaked.md' "$t/out")"
 
+# A deleted memory is reported on the night it disappears, not again on every quiet night after it.
+rm "$mem/b.md"; echo '- [A](a.md) — x' > "$mem/MEMORY.md"
+expect "a deletion fails that night" "1 1" "$(mirror) $(grep -c 'count DROPPED' "$t/out")"
+expect "  …and not the next, when nothing changed" "0 0" "$(mirror) $(grep -c 'count DROPPED' "$t/out")"
+
 exit $fail

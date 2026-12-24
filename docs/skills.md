@@ -99,8 +99,9 @@ proved useful in the reference deployment, not because it seemed like a good ide
 ## The guardrail
 
 **Git is the control plane.** Every skill change is a diffable, revertible commit the owner can veto —
-nothing self-modifies invisibly. Agents may author skills in their own repo (and genuinely fleet-common
-ones in `shared/skills/`), but always in a session with the owner present — **no scheduled job ever
+nothing self-modifies invisibly. Agents may author skills in their own repo; only the root-agent writes the
+fleet-common ones in `shared/skills/`, and the others propose them through the owner. Always in a session with
+the owner present — **no scheduled job ever
 changes a skill or an identity file.** This is what separates "improves over time" from "drifts out of
 control."
 

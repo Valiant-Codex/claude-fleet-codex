@@ -11,7 +11,8 @@ timestamp: 2026-07-24T00:00:00Z
 ---
 # Agent Template
 
-New agents are scaffolded from the **`<ORG>/kb-agent-template`** repository and provisioned onto
+New agents are scaffolded from **`templates/kb-agent-template`** in the Claude Fleet Codex repo (or a private copy of it,
+`<ORG>/kb-agent-template`, if you keep one) and provisioned onto
 a box with `infra/scripts/provision-agent` (which clones the brain + `kb-agent-shared` as a sibling and
 wires the `shared/` symlink — no submodule commands). This document is the checklist for what a brain
 should contain and how the pieces fit. For the *why* and boundary contract of a new agent, write a

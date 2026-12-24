@@ -1,6 +1,6 @@
 ---
 name: decision-loop
-description: Sparring loop for deciding anything non-trivial with the owner — trigger test, scoped research, a strawman with a premortem, a mandatory independent advisor pass, the choices put as structured questions, then the record. Use whenever the owner is about to be asked to choose, when the outcome outlives the session, when reversing would cost more than a few minutes, or when two defensible options exist and no recorded rule decides between them. Covers strategy, architecture, tooling, process and governance calls. Also use when the owner asks "cosa consigli" or "che ne pensi" between real options, and when someone proposes adopting an external tool or practice.
+description: Sparring loop for deciding anything non-trivial with the owner — trigger test, scoped research, a strawman with a premortem, a mandatory independent advisor pass, the choices put as structured questions, then the record. Use whenever the owner is about to be asked to choose, when the outcome outlives the session, when reversing would cost more than a few minutes, or when two defensible options exist and no recorded rule decides between them. Covers strategy, architecture, tooling, process and governance calls. Also use when the owner asks "what do you recommend" or "what do you think" between real options, and when someone proposes adopting an external tool or practice.
 type: skill
 title: Decision Loop — sparring procedure for non-trivial calls
 tags:
@@ -128,14 +128,14 @@ Keep this list tight. Step 4 runs on every invocation, so a loop that fires on t
 
 ## Gotchas
 
-- **Check the last message mechanically before sending it.** A question mark aimed at the owner, "se ti
-  va bene", "vuoi che", "propongo", or a section of questions in prose means that point leaves the text
+- **Check the last message mechanically before sending it.** A question mark aimed at the owner, "if that
+  works for you", "do you want me to", "I propose" (in the owner's own language), or a section of questions in prose means that point leaves the text
   and goes into `AskUserQuestion` in the same turn. A panel of mockups does not replace the question.
   This correction was made six times before it held.
 - **The options inherit your framing.** A well-written option is not an explanation: the structure
   makes a choice look informed even when its object was never named or explained. If you may have
   misread the request, ask what the owner meant before offering options built on your reading.
-- **"Cosa consigli?" inside an option block is not an answer.** Reply with the recommendation and the
+- **"What do you recommend?" inside an option block is not an answer.** Reply with the recommendation and the
   trade-off of each option, then ask the question again, recommendation first. Only his answer enters
   the draft.
 

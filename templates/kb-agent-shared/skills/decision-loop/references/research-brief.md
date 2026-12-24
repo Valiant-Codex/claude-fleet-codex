@@ -22,7 +22,7 @@ that text into the basis of a proposal the owner will approve. The sub-agents av
 a shell: "read-only" holds because it is written in the brief and the model follows it, not because
 anything enforces it. There is a recorded precedent — an advisor sub-agent running with privileged
 permissions once drifted, unprompted and uncompromised, into scanning for where credentials live
-(`advisor-review`, and `shared/decisions/2026-07-22-agent-fleet-security-review.md`). Assume any
+(`advisor-review`). Assume any
 sub-agent can do that, and write the brief accordingly.
 
 ## The four constraints — copy them into every brief

@@ -52,10 +52,10 @@ Per agent brain:
   page you every night. `install-host-services --enable-writers` reads the same file and skips them,
   which is the point of having one: the two root-installed scripts used to contradict each other.
 
-  The reference and bootstrap-path sweeps also bail out for a dormant brain — it is a frozen snapshot
-  whose prose points at a world that moved on, and fixing paths in a repo nobody may write buys
-  nothing. Everything before that point still applies, including that its `CLAUDE.md` must say it is
-  dormant.
+  For a dormant brain the check also skips frontmatter, references and bootstrap paths, work files, the
+  installed settings and units, and linger: it is a frozen snapshot, and fixing a repo nobody may write buys
+  nothing. The shape, skills, symlink, origin and topic-registry checks still apply, including that its
+  `CLAUDE.md` must say it is dormant.
 - **Dormant agents named as live actors** — a dormant agent may appear in active prose; it may not
   appear in the present tense. The names are derived from the roster and `fleet-dormant`, so nothing
   here needs maintaining when an agent is added or woken; `decisions/`, `memory/` and `archive/` are
@@ -82,6 +82,11 @@ Per agent brain:
   for. And since the comparison always runs source-against-install, it catches "edited the repo,
   forgot to re-install" — not "installed from somewhere unreviewed", which is why the manifest's
   recorded source path is itself asserted to be a clone this checker audits.
+- **Topics and their conversations** — the SessionStart hook is installed and registered, every enabled topic
+  has a stored sessionId, and topic drift, completed splits and automatic adoptions of the last day are named
+  ([`runtime.md`](runtime.md)).
+- **Supporting repos** — every other clone of a fleet agent is in sync with origin; `infra` and
+  `kb-agent-shared` must also be clean; a repo's newest CHANGELOG version has its tag.
 - **References resolve** — every relative path referenced in active Markdown exists. Renames self-report.
   `work/` is skipped here and in the dormant-actor pass: work files and their reports cite other repos
   and name actors by design, and they have a pass of their own.
@@ -97,7 +102,7 @@ Per agent brain:
 - **Roster vs reality** — the declared fleet and the brains on disk agree, in both directions.
 
 Below the structural checks sits a clearly-labeled **updates section** (pending OS security updates,
-Dokploy releases) — deliberately vocabulary-bound, because there is no vocabulary-free way to ask "is
+Dokploy releases where Dokploy is installed) — deliberately vocabulary-bound, because there is no vocabulary-free way to ask "is
 there an update". The package lists are refreshed with `APT::Update::Error-Mode=any` and one retry: with
 a source down, plain `apt-get update` exits 0 and the count comes from old lists, so a refresh that
 fails is drift (0.15.0).
@@ -124,7 +129,7 @@ script says which is which, so whoever prunes it next knows what outlives what.
 ## Wiring it
 
 ```bash
-agentic-divergence-check          # run it by hand; exits 0 clean, 1 on drift/updates
+sudo agentic-divergence-check     # by hand; it also sends the report. Exits 0 clean, 1 on drift or updates, 2 when it could not run
 # install-host-services enables the daily timer for you — nothing is left opt-in.
 ```
 

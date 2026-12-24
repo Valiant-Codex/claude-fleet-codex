@@ -142,6 +142,7 @@ if [ -d "$AUTOMEM" ]; then
       #     divergence for agentic-divergence-check to report.
       ahead="$(run "cd '$BRAIN' && git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 && git rev-list --count '@{u}..HEAD' 2>/dev/null || echo unknown")"
       if run "cd '$BRAIN' && git commit -q -m '[mirror] runtime auto-memory ($TODAY)' -- memory/auto"; then
+        committed=1
         case "$ahead" in
           0) run "cd '$BRAIN' && git push -q" && log "mirror: committed + pushed" \
                || fail "mirror: push failed (commit is local only)" ;;
@@ -193,7 +194,9 @@ if [ -d "$AUTOMEM" ]; then
     # `git show` failing (no HEAD~1, unreadable repo) also yields an empty pipeline and therefore 0 --
     # indistinguishable from "the previous commit held no memories", which silently disables the drop
     # guard and made the ''|unknown case arm below dead code. Ask whether git could answer first.
-    if run "cd '$BRAIN' && git show HEAD~1:memory/auto >/dev/null 2>&1"; then
+    # Only when this run made the commit: on a quiet night HEAD is still an older commit, and comparing
+    # with HEAD~1 would report the same deletion again every night (until 0.16.0 it did).
+    if [ "${committed:-0}" = 1 ] && run "cd '$BRAIN' && git show HEAD~1:memory/auto >/dev/null 2>&1"; then
       prev_n="$(run "cd '$BRAIN' && git ls-tree -r --name-only HEAD~1 -- memory/auto 2>/dev/null" | sed 's#^memory/auto/##' | count_mem)"
     else
       prev_n="unknown"

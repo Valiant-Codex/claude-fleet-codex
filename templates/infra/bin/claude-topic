@@ -12,7 +12,7 @@
 # Error-handling contract (the failure modes this guards against):
 #   - an unknown/typo'd key must never reach systemctl: `claude-topic@<typo>` is a
 #     valid template instance, so it WOULD start, fail in `run`, and fail-loop
-#     against Restart=always until StartLimitBurst. Keys are validated first.
+#     against Restart=always forever (the unit has no start limit). Keys are validated first.
 #   - a restart must never silently start a NEW conversation: that orphans history
 #     (incident 2026-07-17, topic `ideas`). If no sessionId is stored we capture the
 #     live one first, and refuse rather than guess when there is nothing to resume.
@@ -131,8 +131,6 @@ tsv_upsert() {  # tsv_upsert <file> <key> <value>
     fi
     tmp="$(mktemp "${file}.XXXXXX")" || exit 1
     trap 'rm -f "$tmp"' EXIT     # never leave a stray tmp beside a git-tracked file
-    trap 'rm -f "$tmp"' EXIT     # never leave a stray tmp beside a git-tracked file
-    trap 'rm -f "$tmp"' EXIT     # never leave a stray tmp beside a git-tracked file
     [ -f "$file" ] && chmod --reference="$file" "$tmp" 2>/dev/null
     { [ -n "$rest" ] && printf '%s\n' "$rest"; printf '%s\t%s\n' "$key" "$val"; } > "$tmp" && mv "$tmp" "$file"
   ) || die "failed to update $file"
@@ -146,6 +144,7 @@ tsv_delete() {  # tsv_delete <file> <key> — no-op if <file> doesn't exist
     local tmp rest
     rest="$(awk -F'\t' -v k="$key" '$1!=k' "$file")" || { echo "cannot read $file" >&2; exit 1; }
     tmp="$(mktemp "${file}.XXXXXX")" || exit 1
+    trap 'rm -f "$tmp"' EXIT     # never leave a stray tmp beside a git-tracked file
     chmod --reference="$file" "$tmp" 2>/dev/null
     # NOTE: this must be `[ -z "$rest" ] || printf ...`, NOT `[ -n "$rest" ] && printf ...`.
     # The `&&` form makes the whole { } group's exit status 1 when $rest is empty (deleting
@@ -240,7 +239,7 @@ reg_commit() {  # reg_commit <verb> <key>
     err "warning: ${REG##*/} committed but NOT pushed — this repo already had $pre_ahead unpushed commit(s) and pushing would publish them too; review and push by hand"
     return 0
   fi
-  if ! git -C "$repo" push -q 2>/dev/null; then
+  if ! timeout 60 git -C "$repo" push -q 2>/dev/null; then   # a half-dead connection must not hang `list`
     err "warning: ${REG##*/} committed but push failed — repo is ahead of origin; push it by hand"
   fi
   return 0
@@ -248,7 +247,7 @@ reg_commit() {  # reg_commit <verb> <key>
 
 # `claude --resume <id>` hard-fails ("No conversation found with session ID") when the
 # transcript was never written — e.g. a session killed seconds after creation. Under
-# Restart=always that fail-loops the unit into 'failed' via StartLimitBurst, so check first.
+# Restart=always that restarts the unit every 10 s forever, so check first.
 transcript_exists() {
   local sid="$1" f
   [ -n "$sid" ] && [ -d "$PROJ_DIR" ] || return 1
@@ -257,8 +256,7 @@ transcript_exists() {
 }
 
 usage() {
-  # $PROG, not a hardcoded name: this is reachable as `claude-topic` or as the
-  # any future alias, and the help should match how it was invoked.
+  # $PROG, not a hardcoded name: this may be reached through an alias, and the help should match how it was invoked.
   cat <<EOF
 Usage (systemd-managed topics — no tmux):
   $PROG list [--json]               list topics: name, state, sessionId, key.
@@ -272,9 +270,9 @@ Usage (systemd-managed topics — no tmux):
                                            under "other_sessions". Never parse the table.
   $PROG urls                        list every topic's Remote Control URL (test them by hand)
   $PROG rotate <key>                abandon the conversation and start fresh, so the topic
-                                           gets a NEW bridge id — the fix when a topic is
-                                           active but the app says "session can't be
-                                           found". The abandoned sessionId is appended to
+                                           gets a NEW bridge id — for when the app says
+                                           "session can't be found" and the history is not
+                                           worth keeping (else use fork). The abandoned sessionId is appended to
                                            topics.rotated first, so it stays addressable.
   $PROG fork <key>                  same conversation, NEW sessionId and NEW bridge id, with
                                            the history carried over — the recovery verb when
@@ -399,7 +397,8 @@ sync_name() {  # sync_name <key>
   reg_has "$1" || return 0
   n="$(app_name_live "$1")"; old="$(reg_name "$1")"
   [ -n "$n" ] && [ "$n" != "$old" ] || return 0
-  tsv_upsert "$REG" "$1" "$n"
+  # Best effort: a registry that cannot be written must not block the verb that called this.
+  ( tsv_upsert "$REG" "$1" "$n" ) || { err "warning: could not copy the app's name \"$n\" for '$1' into ${REG##*/}"; return 0; }
   err "note: '$1' was renamed in the app: \"$old\" is now \"$n\" in ${REG##*/}"
   reg_commit rename "$1"
 }
@@ -492,7 +491,7 @@ for row in sys.stdin.buffer:
 # did, for eleven of twelve topics), the session keeps announcing the dead id, writes
 # "/remote-control is active" into its own transcript, and is unreachable forever —
 # while the unit sits there active and green. Restarting cannot fix it: it re-announces
-# the same dead id. Only a NEW conversation mints a new bridge (`$PROG rotate <key>`).
+# the same dead id. `$PROG fork <key>` mints a new bridge and keeps the history; `$PROG rotate <key>` starts blank.
 #
 # So: use this to PRINT a URL for a human to test. Never use it as a health signal.
 # Reachability is not observable from this host — do not write a check that pretends it is.
@@ -597,7 +596,7 @@ cmd_list() {
     if unit_known "$k"; then st="$(svc_state "$k")"; [ -n "$st" ] || st=unknown
     else st="not-started"; fi
     sync_name "$k"
-    n="$(reg_name "$k")"; [ -n "$n" ] || n="<no name>"
+    n="$(topic_name "$k")"; [ -n "$n" ] || n="<no name>"
     [ "${#n}" -le "$w" ] || w="${#n}"
     ks+=("$k"); sts+=("$st"); ns+=("$n")
   done
@@ -654,7 +653,7 @@ try:
 except Exception as e:
     agents, warning = [], "claude agents --json unavailable: %s" % e.__class__.__name__
 for r in recs.values():
-    r["status"] = "not-running" if r.get("active") != "active" else ("unknown" if warning else "unknown")
+    r["status"] = "not-running" if r.get("active") != "active" else "unknown"
 other = []
 for a in agents:
     pid = a.get("pid")
@@ -802,7 +801,8 @@ cmd_urls() {
     printf '%-18s %-12s %s\n' "$k" "$st" "$bu"
   done
   err "note: a URL here proves the session ANNOUNCED that bridge, not that the server still serves it.
-  If one answers 'session can't be found', that topic needs '$PROG rotate <key>'."
+  If one answers 'session can't be found', that topic needs '$PROG fork <key>' (same
+  history, new bridge); '$PROG rotate <key>' only if the history is not worth keeping."
 }
 
 # Abandon a topic's conversation and start a fresh one, so it gets a NEW bridge id.
@@ -920,7 +920,7 @@ cmd_rename() {  # rename <key> "<Display Name>"
   require_valid_key "$key"; require_systemd; require_registry; require_known_key "$key"
   require_display_name "$name"
   old="$(topic_name "$key")"
-  if [ "$old" = "$name" ]; then echo "'$key' is already named \"$name\" — nothing changed"; return 0; fi
+  if [ "$old" = "$name" ]; then sync_name "$key"; echo "'$key' is already named \"$name\" — nothing changed"; return 0; fi
   [ "$(svc_state "$key")" = active ] || \
     die "'$key' is not running — start it first ('$PROG restart $key'), then rename it"
   # fork's own preconditions, checked BEFORE the registry changes, so a refusal leaves no trace.
@@ -932,7 +932,9 @@ cmd_rename() {  # rename <key> "<Display Name>"
   # the old name, and a `list` in that moment would copy it back.
   save_sid "$key" "$src"
   systemctl --user stop "$(svc "$key")" || die "systemctl stop failed for $(svc "$key") — nothing renamed"
-  tsv_upsert "$REG" "$key" "$name"
+  ( tsv_upsert "$REG" "$key" "$name" ) || {
+    systemctl --user start "$(svc "$key")" || true
+    die "could not write ${REG##*/} — nothing renamed; '$key' was started again (check: $PROG status $key)"; }
   reg_commit rename "$key"
   err "note: renamed '$key' from \"${old:-<none>}\" to \"$name\" in ${REG##*/}; forking so the app shows it"
   # A fork copies the transcript, and with it any title set earlier by /rename or in the app: on
@@ -962,17 +964,18 @@ cmd_rename() {  # rename <key> "<Display Name>"
 # See decisions/2026-08-06-remote-control-bridge-dies-with-the-conversation.md, decision #3.
 #
 # So this does not try to observe. A NEW conversation always mints a live bridge, so rotating
-# everything is correct by construction — no check, therefore no false green. Boot is the one
-# moment it is cheap: nothing is mid-task, the processes have only just started.
+# everything is correct by construction — no check, therefore no false green. Run it
+# when nothing is mid-task.
 #
 # What it costs: every topic comes back with empty context. What it does NOT cost: history.
 # cmd_rotate records each abandoned sessionId to $ROTATED before discarding anything and
-# refuses to proceed if it cannot, and transcripts are never deleted. This additionally writes
-# a per-boot digest so "what was I working on, and where is it now" is one file to read
+# refuses to proceed if it cannot, and this never deletes a transcript (Claude Code
+# itself removes one idle past cleanupPeriodDays, default 30: `archive` what must be kept). It also writes
+# a per-run digest so "what was I working on, and where is it now" is one file to read
 # instead of a grep across an append-only log.
 #
 # Only ENABLED units are touched: `stop` disables deliberately, and a topic someone stopped on
-# purpose must not be resurrected by a reboot.
+# purpose must not be resurrected.
 # Rotate another agent's topics by re-running this script AS that agent. The gap this closes:
 # every agent's topics are systemd --user units, so claude-topic only ever sees the caller's own.
 # When one agent's bridges die, recovering another agent's twelve-topic fleet meant a hand-written
@@ -1071,7 +1074,7 @@ cmd_rotate_all() {
 
   umask 077
   : > "$digest" || die "could not write $digest — refusing to rotate with nowhere to record it"
-  printf '# rotated at boot: %s\n# key\tname\tabandoned-sessionId\tnew-url\n' "$(date -Is)" >> "$digest"
+  printf '# rotated: %s\n# key\tname\tabandoned-sessionId\tnew-url\n' "$(date -Is)" >> "$digest"
 
   for k in $(all_keys); do
     systemctl --user is-enabled --quiet "$(svc "$k")" 2>/dev/null || continue
@@ -1122,7 +1125,7 @@ cmd_new() {
   [ -n "$AGENT_REPO" ] || die "no agent repo found under $HOME_DIR/github/<org> (expected kb-agent-<role>-<name>/)"
   existing="$(reg_name "$key")"
   [ -z "$existing" ] || [ "$existing" = "$name" ] || \
-    die "'$key' is already registered as \"$existing\" — pick another key, or edit $REG to rename it"
+    die "'$key' is already registered as \"$existing\" — pick another key, or rename it: $PROG rename $key \"<Display Name>\""
   if [ "$(svc_state "$key")" = active ]; then die "topic '$key' is already running — use '$PROG restart $key'"; fi
   sid="$(state_sid "$key")"
   local inherited_sid="$sid"        # remember whether the sessionId predates this invocation
@@ -1218,7 +1221,7 @@ cmd_restart() {
     require_uuid "stored sessionId" "$stored"
     transcript_exists "$stored" || die \
       "stored sessionId $stored for '$key' has no conversation on disk ($PROJ_DIR/*/$stored.jsonl).
-  'claude --resume' would fail and systemd would fail-loop the topic into 'failed'. If it was just
+  'claude --resume' would fail and systemd would restart it every 10 s forever. If it was just
   created, wait for it to write its transcript; otherwise start over with '$PROG restart --new $key'."
   fi
 
@@ -1327,6 +1330,7 @@ cmd_archive() {
   dest="$STATE_DIR/archive/$(date +%F)-$key-${sid:0:8}"
   [ -e "$dest" ] && die "$dest already exists — refusing to overwrite an archive"
   ( umask 077; mkdir -p "$STATE_DIR/archive" && mkdir "$dest" ) 2>/dev/null || die "could not create $dest — '$key' unchanged"
+  sync_name "$key"
   name="$(topic_name "$key")"                  # read before the stop: the app's name goes with it
   # Stop first, so the copy is of a transcript nothing is writing to.
   CG_BEFORE="$(unit_cgroup "$key")"
@@ -1418,7 +1422,7 @@ cmd_run() {
 # retry that hid this. This is a readiness gate, not a reachability check: it asks "is there a
 # network and does the API host answer at all" (any HTTP status counts — the root path is a 404 —
 # but not 000, which is what curl prints when nobody answered; until 2026-12-16 that passed too),
-# never "is my bridge alive", which decision 3 of 2026-08-06 forbids. Fails CLOSED: on timeout it
+# never "is my bridge alive", which decision 3 of 2026-08-06 forbids. Fails OPEN on purpose: on timeout it
 # logs and proceeds, so a topic is never parked on a probe.
 wait_network() {
   local key="$1" i=0 max="${CLAUDE_TOPIC_NET_WAIT:-120}" code t0

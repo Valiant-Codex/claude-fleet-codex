@@ -60,7 +60,8 @@ state lives in Git. So moving to a new VPS (or recovering a dead one) is:
 1. Create the Unix user(s); install Claude Code (+ Node if the agent uses `npx`-based MCP servers).
 2. **Restore the agent's secret** (its `gh` token; MCP secrets) — out-of-band, from your offsite backup
    (see [`secrets.md`](secrets.md)).
-3. `ORG=<ORG> provision-agent <user> <brain>` — clones brain + `kb-agent-shared`, wires the symlinks,
+3. As the root agent, clone `<ORG>/infra` and run `sudo ./scripts/install-host-services` once.
+4. `ORG=<ORG> ./scripts/provision-agent <user> <brain>` per agent — clones brain + `kb-agent-shared`, wires the symlinks,
    installs the root-owned wrapper + systemd unit + settings, enables linger, starts the sessions.
 
 `provision-agent` is idempotent, so the same command also *converges* an existing box back to the Git

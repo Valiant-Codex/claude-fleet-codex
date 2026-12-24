@@ -135,7 +135,7 @@ migration run.
 ## Safety
 
 - Dokploy updates, kernel reboots, and anything that restarts host services are **human-confirm gates**
-  (`policies/approval-policy.md`) — inspect/backup, then wait for the owner.
+  (`shared/policies/approval-policy.md`) — inspect/backup, then wait for the owner.
 - **Any `compose-*` MCP call that returns the service object hands back `env` in plaintext** —
   database passwords, admin passwords, app keys. This is not limited to reads: `compose-update`
   returns them in its *response*, so a write you had every right to make still spills the secrets into
@@ -154,4 +154,4 @@ migration run.
 
 - the `fleet-monitoring` skill — `agentic-monitor` + healthchecks.io dead-man's switch, the observability
   sibling.
-- `docs/config-model.md` — the versioned-vs-secret config model.
+- the Claude Fleet Codex docs (`config-model.md`) — the versioned-vs-secret config model.

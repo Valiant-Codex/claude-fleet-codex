@@ -252,6 +252,7 @@ PY
     drift "$n: frontmatter validation produced no count — treating as unknown"
   elif [ "$c" -gt 0 ]; then
     FAILS=$((FAILS+c)); DRIFT_LOG="${DRIFT_LOG}${DRIFT_LOG:+; }$n: $c file(s) with invalid frontmatter"
+    DRIFT_NAMES="${DRIFT_NAMES}$(printf '%s\n' "$out" | sed '/^COUNT=/d;/^$/d')"$'\n'   # else a new one is never told
   fi
   return 0
 }
@@ -581,7 +582,7 @@ check_brain(){ # <user> <repo>
         runuser -u "$u" -- env PATH="$AGENT_PATH" bash --noprofile --norc -c \
           'export XDG_RUNTIME_DIR=/run/user/$(id -u) DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus
            systemctl --user is-enabled --quiet "claude-topic@$1.service" 2>/dev/null' _ "$k" \
-          || drift "$n: topic '$k' is in the registry but its unit is not enabled (provisioning half-applied)"
+          || drift "$n: topic '$k' is in the registry but its unit is not enabled — stopped on purpose? then archive or remove it, or restart it; otherwise provisioning is half-applied"
       done <<< "$reg_keys"
     fi
     unit_keys="$(ls "$home_dir"/.config/systemd/user/*.target.wants/claude-topic@*.service 2>/dev/null \
@@ -1145,7 +1146,13 @@ dok="Dokploy: ${cur:-?}"
 # Same shape as the apt block above: an empty $cur (docker down) or an empty $latest (network or the
 # GitHub API) used to fall into the else and report "(latest ?)" while leaving updates=0 — a silent
 # "no update available" produced by not having looked. Absence is not agreement.
-if [ -z "$cur" ]; then
+# A host without Dokploy is a supported one: no docker at all, or a docker that answers and has no such
+# service. Docker present but not answering stays UNKNOWN. A Dokploy that vanished is the monitor's to
+# report (MONITOR_EXPECT_CONTAINERS).
+if ! command -v docker >/dev/null 2>&1 \
+   || { [ -z "$cur" ] && docker info >/dev/null 2>&1 && ! docker service inspect dokploy >/dev/null 2>&1; }; then
+  dok="Dokploy: not installed"
+elif [ -z "$cur" ]; then
   drift "updates: cannot read the running Dokploy version (docker unreachable?) — currency is UNKNOWN"
   dok="$dok (running version unknown)"
 elif [ -z "$latest" ]; then

@@ -21,8 +21,8 @@ agent**: global policies, ecosystem state, conventions, cross-agent decision rec
 It is **not** any single agent's brain. Each agent's identity, memory, skills, and tool notes live in
 that agent's own repository (`kb-agent-<role>-<name>`), which reaches this repo through a `shared`
 symlink to a **sibling clone** at `../kb-agent-shared` (not a git submodule — see
-`decisions/2026-07-21-shared-as-sibling-clone-not-submodule.md`). New agents are scaffolded from
-`kb-agent-template`.
+the config-model page of the Claude Fleet Codex docs). New agents are scaffolded from
+`templates/kb-agent-template` in the Claude Fleet Codex repo, or from your own private copy of it.
 
 Business knowledge, client work, offers, CRM notes, delivery processes, and operating dashboards belong
 in Notion or another explicit business source of truth, not in any agent repository.
@@ -39,7 +39,7 @@ in Notion or another explicit business source of truth, not in any agent reposit
 ## Repository Shape
 
 - `bootstrap.md` — minimal shared startup contract + ecosystem state.
-- `fleet-conduct.md` — the three conduct rules every agent carries always-on: each `CLAUDE.md`
+- `fleet-conduct.md` — the conduct rules every agent carries always-on: each `CLAUDE.md`
   imports it with `@shared/fleet-conduct.md`, so an edit here reaches every agent's next session
   through the sync timer, unreviewed. Model-independent conduct only.
 - `index.md` — top-level navigation map.

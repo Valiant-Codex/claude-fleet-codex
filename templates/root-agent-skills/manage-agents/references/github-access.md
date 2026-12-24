@@ -18,6 +18,9 @@ step 6 is on-box.
 
 ## 1. Email — Google Group (free, no seat)
 
+A Google Group needs a Google Workspace domain. Without one, any separate mailbox works, or a plus-address of
+the owner's (`you+root-agent@…`): skip to step 2.
+
 Address pattern `<agent>-agent@<your-domain>`. Create one per agent, e.g. `root-agent@`, `cos-agent@`,
 `dev-agent@<your-domain>`.
 
@@ -38,6 +41,11 @@ Address pattern `<agent>-agent@<your-domain>`. Create one per agent, e.g. `root-
 
 For each repo in the agent's row of the access matrix: repo → Settings → Collaborators and teams → Add people → invite the bot → role **Write** (RW rows) or **Read** (R rows). The bot must accept the invite (log in as bot → accept).
 
+> **First agent of a new org?** Its repos do not exist yet: the bot creates them itself (`README_AGENT.md`,
+> section 3). Invite it as an **org member**, keep *Members can create private repositories* allowed (Org →
+> Settings → Member privileges), use a classic token with scope `repo`, skip the per-repo invites, and leave
+> the `push --dry-run` test of step 6 for after the repos exist.
+
 - **root-agent bot:** `kb-agent-ops-<name>` W, `kb-agent-shared` W, `kb-agent-template` W, `infra` W.
 - **cos-agent bot:** `kb-agent-cos-<name>` W, `kb-agent-shared` R, `kb-business` W, `kb-intel` W.
 - **dev-agent bot:** `kb-agent-dev-<name>` W (once created), `kb-agent-shared` R, `acme-website` W, future `web-app` repos W.
@@ -57,7 +65,7 @@ Org → Settings → Third-party access → Personal access tokens → allow fin
 ## 5. Create the token (logged in as the bot)
 
 **Pick the token type deliberately — the two are not "simple vs better".** See
-`policies/github-access-policy.md` §Token type for the full reasoning; the short version:
+`shared/policies/github-access-policy.md` §Token type for the full reasoning; the short version:
 
 | Situation | Use |
 |---|---|
@@ -124,13 +132,14 @@ github.com:
     oauth_token: <TOKEN>
 EOF
 chmod 600 ~/.config/gh/hosts.yml
+gh auth setup-git --hostname github.com                 # git itself uses the token from here on
 cd ~ && git config --global user.name  "<bot-username>"
 git config --global user.email "<github-id>+<bot-username>@users.noreply.github.com"
 gh api user -q .login                                   # expect <bot-username>
 git -C ~/github/<org>/<a-repo> push --dry-run           # smoke test (no side effects)
 ```
 
-The `gh auth git-credential` helper then serves the token to git; `gh api` uses it too. Use the GitHub `noreply` commit email so commits attribute to the bot without exposing the group address. Run `git config` from the user's `~` (git stats cwd). Never commit the token.
+`gh auth setup-git` makes git use the `gh auth git-credential` helper; without it `gh` works and every `git clone`, `pull` and `push` on a private repo fails. `gh api` reads the file by itself. Use the GitHub `noreply` commit email so commits attribute to the bot without exposing the group address. Run `git config` from the user's `~` (git stats cwd). Never commit the token.
 
 ## 7. Revoke the old personal PAT
 

@@ -47,8 +47,8 @@ installed copies** (not live symlinks into the auto-synced repo), enables linger
 It expects secrets to have been restored out-of-band and fails fast if they're missing.
 
 **One exception: routines.** `claude-routine enable` and `run-now` (root-only; `approve` too, for an
-enabled routine) write `routine-<agent>-<name>.{service,timer}` into `/etc/systemd/system`, outside
-any provisioning run. What they schedule is still gated: the unit runs only bytes that match a root-owned copy root
+enabled routine) write `routine-<agent>-<name>.service`, and `enable` its `.timer`, into
+`/etc/systemd/system`, outside any provisioning run. What they schedule is still gated: the unit runs only bytes that match a root-owned copy root
 made with `approve`, so a definition that arrives by git — Tier 2 — is data and never runs unapproved.
 The review point moves from re-provisioning to approval. Without a console in front of it, approval
 is whoever has root; an enabled routine is an unattended writer, so treat `enable` as a human-confirm
@@ -98,7 +98,7 @@ It is simultaneously:
 | Identity / memory / skills / tools | brain repo | kb-sync (inert) |
 | Shared governance | `kb-agent-shared` | kb-sync (inert) |
 | Curated settings / allowlist | `deploy/claude-settings.json` | **provision-agent** (real copy) |
-| Session wrapper + systemd unit | `infra` | **provision-agent** (root-owned) |
+| Session wrapper + systemd unit | `infra` | **provision-agent** (wrapper root-owned; the unit is a real copy in the agent's home, compared with `infra` every day) |
 | Routine definitions (optional) | `routines/` in the brain repo | kb-sync (inert); run only after root's `claude-routine approve`, scheduled by `enable` |
 | Work files (plan and state of larger or suspended work) | `work/` in the brain repo | kb-sync (inert); read daily by the divergence check as the agent, never executed |
 | Secrets (tokens/keys) | **never** | restored out-of-band ([`secrets.md`](secrets.md)) |

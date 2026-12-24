@@ -42,8 +42,8 @@ auto-accumulated per-session approvals).
 ## Secrets
 
 Secrets never go in git. Today they live where the runtime reads them: MCP tokens in `~/.claude.json`
-(mode 600) and/or a `~/.config/<agent>/secrets.env` (mode 600) referenced by `${ENV}` in `.mcp.json`
-and sourced by the systemd unit (`EnvironmentFile=`). The privileged root-agent can update any
+(mode 600). The shipped topic unit reads no env file: if you want one, add `EnvironmentFile=` to the unit in
+`infra`. The privileged root-agent can update any
 secret on <OWNER>'s behalf from chat — <OWNER> does not need shell access.
 
 **Secret backup/portability.** For a fresh-VPS restore you need the secrets somewhere restorable without
@@ -160,13 +160,15 @@ Bring an agent up on a new box:
 1. **Prereqs (not in git):** create the Unix user (sudo only for the root-agent — see the approval
    policy); install Claude Code and, if the agent uses `npx`-based MCP servers,
    Node into `~/.local/node`; **restore the agent's secrets** — its `gh` token to
-   `~/.config/gh/hosts.yml` (mode 600) with git identity set, and any MCP secrets in `~/.claude.json`.
-2. **Provision:** as the root-agent, `provision-agent <unix-user> <brain-repo>`. It clones the brain +
+   `~/.config/gh/hosts.yml` (mode 600) with git identity set and `gh auth setup-git` run, and any MCP secrets in `~/.claude.json`.
+2. **Host services, once:** as the root-agent, clone `<ORG>/infra` to `~/github/<ORG>/infra`, run
+   `sudo ./scripts/install-host-services`, and set `/etc/agentic-monitor.env`.
+3. **Provision:** `ORG=<ORG> ./scripts/provision-agent <unix-user> <brain-repo>`. It clones the brain +
    `kb-agent-shared` sibling, wires the symlinks (`shared`, `~/CLAUDE.md`, `~/.local/bin/claude-topic`),
    installs `/usr/local/bin/claude-topic` + the per-user systemd unit + `~/.claude/settings.json` (real copy
    from `deploy/claude-settings.json`), enables linger, and enables/starts the topics in
    `deploy/topics.tsv`. Idempotent; fails fast if the `gh` token is missing.
-3. **Verify:** `claude-topic list` shows the topics live with their sessionIds; each opens in claude.ai / the
+4. **Verify:** `claude-topic list` shows the topics live with their sessionIds; each opens in claude.ai / the
    mobile app. (Topic `sessionId`s are per-machine runtime state, not carried — a brand-new box starts
    fresh sessions.)
 

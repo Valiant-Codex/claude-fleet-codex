@@ -35,6 +35,8 @@ guard_fail(){ echo "  [FAIL] $*"; exit 1; }
 #     STRICT_CLEAN repo precisely because a dirty worktree here is never work-in-progress.
 #     A new top-level source installed below goes in this list too: tests/install-host-services.test.sh
 #     reads the installs and fails if one is not covered (fleet-dormant was not, until 0.15.0).
+git -C "$HERE" rev-parse --git-dir >/dev/null \
+  || guard_fail "$HERE is not a readable git clone — run scripts/install-host-services from your infra clone, not the installed copy"
 DIRT="$(git -C "$HERE" status --porcelain -- bin scripts systemd fleet-agents fleet-dormant 2>/dev/null)"
 if [ -n "$DIRT" ]; then
   echo "$DIRT" | sed 's/^/         /'
@@ -123,7 +125,7 @@ inst 0644 systemd/agentic-monitor.timer   /etc/systemd/system/agentic-monitor.ti
 # host. Deliberately outside the manifest.
 if [ ! -f /etc/agentic-monitor.env ]; then
   install -m0600 "$HERE/systemd/agentic-monitor.env.example" /etc/agentic-monitor.env
-  echo "  [WARN] created /etc/agentic-monitor.env from example — set HC_URL (secret) before it is useful."
+  echo "  [WARN] created /etc/agentic-monitor.env from example — set HC_URL and UPDATE_HC_URL (secrets, two checks): without them the monitor and the daily check fail."
 else
   echo "  [ok] /etc/agentic-monitor.env already present (left as-is)"
 fi

@@ -12,7 +12,8 @@ secrets are the deliberate exception, and this doc is how you handle them withou
   [`context-budget.md`](context-budget.md): a `.mcp.json` in the brain repo is **not** read when the
   session's cwd is the agent's home). If you wire MCP config explicitly with `--mcp-config`, use
   `${ENV}` placeholders there, with the real
-  values in `~/.claude.json` (mode 600) and/or a `~/.config/<agent>/secrets.env` sourced by the unit.
+  values in `~/.claude.json` (mode 600) and/or a `~/.config/<agent>/secrets.env` that you wire yourself (the
+  shipped topic unit reads no such file: add `EnvironmentFile=` to it in `infra` if you want one).
 - The monitoring **`HC_URL`** (a capability URL) in `/etc/agentic-monitor.env` (mode 600).
 - Any provider tokens (VPS API, Cloudflare, deploy tokens, etc.).
 
@@ -59,12 +60,13 @@ new/replacement VPS
    ├─ 1. get the backup's password and storage login         ← the only pre-box step
    ├─ 2. create Unix user(s); install Claude Code (+ Node)
    ├─ 3. restore each agent's gh token + MCP secrets from the backup (out-of-band)
-   └─ 4. provision-agent <user> <brain>                       ← everything else from Git
+   ├─ 4. clone infra, run install-host-services once
+   └─ 5. ORG=<ORG> provision-agent <user> <brain>                       ← everything else from Git
 ```
 
 ## Guardrails
 
-- `.gitignore` in every template already excludes `*.env`, `*.key`, `*.crt`, `hosts.yml`,
+- The `.gitignore` of each template already excludes `*.env`, `*.key`, `*.crt`, `hosts.yml`,
   `.claude.json`, and `settings.local.json`. Don't remove those lines.
 - The privileged agent can update any secret on the owner's behalf from chat — the owner doesn't need
   shell access — but **creating, storing, or rotating a secret is a human-confirm gate** (see
