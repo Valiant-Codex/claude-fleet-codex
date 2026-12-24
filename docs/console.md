@@ -209,8 +209,12 @@ item is the only one that justified building anything.
   restart/redeploy; forcing the brain sync and the memory mirror, each showing its last run; the
   divergence check with each finding explained in plain English and, where a safe remedy exists, a
   button for it.
-- **Workflows** — the automation platform's workflows with their state, last run and recent
-  failures.
+- **Work** — the agents' work files, read-only: what is open, how old, and what each one still has to
+  deliver.
+- **Routines & Workflows** — two tabs. Routines: every agent's scheduled runs, with the approval step
+  (current text against approved text, by hash) and recent runs. Workflows: the automation platform's
+  workflows with their state, last run and recent failures.
+- **Backups** — the nightly offsite backup: its last runs, and a button to start one now.
 - **Shell** — a root terminal, one at a time, closing itself after five minutes without traffic.
   The single largest amplifier of any other bug in the product, and worth thinking hard about before
   copying.

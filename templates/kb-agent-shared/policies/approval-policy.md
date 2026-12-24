@@ -19,7 +19,9 @@ Define what the agent may do autonomously, what requires the owner's approval, a
 
 ### Agent and shared KB repositories
 - create, update, consolidate, rename, and archive internal KB documents;
-- commit **and push** coherent internal KB updates directly to `main`;
+- commit **and push** coherent internal KB updates directly to `main` — in the agent's
+  **own** brain repo. `kb-agent-shared` is the exception: the root-agent is its sole writer
+  (`github-access-policy.md`); any other agent proposes the change to the owner in chat;
 - create branches and PRs when useful.
 
 ### General
@@ -83,8 +85,8 @@ landing step, name it in this policy and in `fleet-conduct.md`, and drop PRs if 
 
 **Repository-specific rules:**
 
-- agent repositories and `kb-agent-shared`: direct to `main` for internal, low-risk changes, same
-  commit-and-push rule as above.
+- agent repositories: direct to `main` for internal, low-risk changes, same commit-and-push rule as
+  above. `kb-agent-shared`: the root-agent only.
 
 **Why this is explicit:** a bare "commit to main" instruction was read as "committing is the finish
 line," so push silently became optional busywork dropped whenever a session ended, compacted, or a

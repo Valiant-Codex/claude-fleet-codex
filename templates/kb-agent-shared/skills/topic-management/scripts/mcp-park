@@ -2,7 +2,7 @@
 # mcp-park — attach or park an MCP server for this agent's sessions.
 #
 # WHY THIS EXISTS. Claude Code lists every MCP tool NAME in the always-on context — schemas are
-# deferred to ToolSearch, names are not — at roughly 16 tokens per tool. On the reference deployment
+# deferred to ToolSearch, names are not — at roughly 16-25 tokens per tool. On the reference deployment
 # one ~546-tool infrastructure server measured **8,824 tokens, 23% of the whole session**, paid on
 # every session whether or not that server was touched. Park what you do not use continuously.
 # Measured in the reference deployment; the method is in claude-fleet-codex docs/context-budget.md.

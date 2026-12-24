@@ -1,7 +1,7 @@
 ---
 type: directory-readme
-title: "Work — multi-session work"
-description: "One file per piece of this agent's multi-session work: plan, state and log. Open here, closed in archive/, verifier reports in reports/."
+title: "Work — larger or suspended work"
+description: "One file per larger or suspended piece of this agent's work: plan, state and log. Open here, closed in archive/, verifier reports in reports/."
 tags:
 - work
 status: active
@@ -9,7 +9,8 @@ timestamp: 2026-12-22T00:00:00Z
 ---
 # Work
 
-One file per piece of work that lasts more than one session. The procedure is the shared `work-tracking`
+One file per piece of work with more than 5 things to deliver, or with 2 or more still open at the end of
+the day or done while <OWNER> is away. The procedure is the shared `work-tracking`
 skill: a plan written from the decisions, checked by a separate agent, approved by <OWNER>; at the end
 another separate agent checks every row against the real state.
 

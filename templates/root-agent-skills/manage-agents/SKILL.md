@@ -2,7 +2,7 @@
 name: manage-agents
 type: skill
 title: Manage Agents (create / manage / decommission)
-description: The full agent lifecycle on a VPS — GitHub bot + Unix user + runtime + systemd topic sessions, and clean removal. The privileged root-agent's procedure, leaning on provision-agent and the GitHub-access runbook.
+description: Create, manage, put to sleep and decommission agents and their Remote Control topic sessions on the VPS. The privileged root-agent's lifecycle procedure — bot account + token, Unix user, provisioning via provision-agent, systemd topics, dormancy and clean removal. Use when the owner asks to add / change / remove an agent or its sessions; to make an agent dormant or wake one; to list, restart or fork another agent's topics; when another agent's topic answers "session can't be found"; to run or re-run provision-agent, including recovery on a new VPS; to rotate a bot token; and to change the fleet-agents roster.
 tags:
 - skill
 - agents
@@ -65,10 +65,9 @@ So before step (c), scaffold the brain from `templates/kb-agent-template` and pu
 
 | Required | Why |
 |---|---|
-| `CLAUDE.md` (repo root) | the target of `~/CLAUDE.md`; without it the agent has no bootstrap |
+| `CLAUDE.md` (repo root) | the target of `~/CLAUDE.md` and the whole always-on contract; without it the agent has no bootstrap. The divergence check asserts it carries the gates, the untrusted-content rule and the autonomous-OK list |
 | `deploy/topics.tsv` | the topic registry; without it no session is ever started |
 | `deploy/claude-settings.json` | else `~/.claude/settings.json` is skipped (`[warn]`), leaving no allowlist |
-| `CLAUDE.md` | the whole always-on contract — the divergence check asserts it carries the gates, the untrusted-content rule and the autonomous-OK list |
 
 Commit and push as the new bot (this is also the first real test that its token has write).
 
@@ -176,24 +175,74 @@ and project folder. **Restoring is yours, by hand** (not rehearsed in the refere
 executing the command is the one being killed. Check with
 `sed -n 's|.*/claude-topic@\([^/]*\)\.service.*|\1|p' /proc/self/cgroup` first.
 
+## DORMANT — put an agent to sleep without decommissioning it
+
+This, not REMOVE, is what the reference deployment has done, twice. Nothing is deleted, so waking the
+agent is cheap; but the fleet needs an explicit way to say "asleep on purpose", because an absence cannot
+be told from an accident.
+
+**Keep** the Unix user, the home, the clones, the bot account and its token, and **the roster entry in
+`fleet-agents`**: without the roster line, a brain is left on disk that no fleet script looks at.
+
+1. **Move the scope first**, and write the decision record: where the work went, and what would wake the
+   agent.
+2. **Remove its topics**, as that agent: `claude-topic archive <key>`, or `remove <key>` when the
+   conversation is not worth keeping. Human-confirm with the owner.
+3. **Disable its nightly writer:** `sudo systemctl disable --now memory-mirror@<AGENT>.timer`. Its repo is
+   about to be archived, so a nightly push would fail and page the owner every night.
+4. **Add it to `infra/fleet-dormant`**, commit, push, and re-run `install-host-services`.
+   `--enable-writers` skips the names in that file and `agentic-divergence-check` asserts their timer is
+   off. Skip this and a later `--enable-writers` turns the writer back on.
+5. **Reduce its allowlist before archiving.** An archived repo is read-only, and `provision-agent` applies
+   `deploy/claude-settings.json` exactly as it stands when the agent wakes. Fix that file and push it first.
+6. **Mark its `CLAUDE.md` as dormant** and push: title `# <AGENT> — Bootstrap (dormant)`, past tense, what
+   happened and how to come back. The divergence check asserts that it says so.
+7. **Move its live credentials** to whoever took over the work and delete the originals: look in
+   `~/.claude.json` (`mcpServers`), `~/.git-credentials` and any secrets file. Moving a secret is a
+   human-confirm gate. Take away its bot's write access to repos that are now someone else's; keep the
+   grant on its own brain.
+8. **Archive the brain repo** on GitHub (the owner: it needs repo admin).
+9. Update the shared docs that list the agents: `bootstrap.md` and `policies/github-access-policy.md`.
+
+Do not copy a stdio MCP server (`npx -y <package>`) into the privileged agent's config along with the work.
+The runtime starts it at session start, outside the Bash tool, so no allow or deny rule sees it. Leave it
+behind, or wrap it so it runs as an unprivileged user.
+
+**Waking it:** un-archive the repo, remove the dormant marker from `CLAUDE.md` and the name from
+`fleet-dormant`, check the allowlist, push, re-run `install-host-services`, then `provision-agent`, which
+turns the memory mirror back on. Give back only the grants it needs now.
+
 ## REMOVE / decommission an agent  ⚠️ DESTRUCTIVE — human-confirm with the owner first
 
+Never run this against the agent whose session you are in: the process doing the teardown is the one being
+killed.
+
 ```bash
-# 1. Stop + disable all its topic services, then linger
-sudo -u <AGENT> -H bash -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); for s in $(systemctl --user list-units "claude-topic@*" --all --plain --no-legend | awk "{print \$1}"); do systemctl --user disable --now "$s"; done'
+# 1. Stop + disable all its topic services, then linger. Do NOT trust `list-units` alone: it shows only
+#    LOADED units, so a stopped topic is missed while its enablement symlink survives. List the symlinks
+#    AS that user (in `sudo ls /home/<AGENT>/…*…` your own shell expands the glob, cannot read the
+#    directory, and the empty answer reads as "no topics enabled").
+sudo -u <AGENT> -H bash --noprofile --norc -c 'export XDG_RUNTIME_DIR=/run/user/$(id -u); for l in ~/.config/systemd/user/*.target.wants/claude-topic@*.service; do [ -L "$l" ] && systemctl --user disable --now "$(basename "$l")"; done; systemctl --user list-units "claude-topic@*" --all --plain --no-legend'
+#    the last command must print nothing; disable what it still lists.
 sudo loginctl disable-linger <AGENT>
 # 2. Disable its nightly memory-mirror timer (a leftover one FAILS nightly after userdel and pages
 #    the monitor every cycle until someone notices)
 sudo systemctl disable --now memory-mirror@<AGENT>.timer
-# 3. Back up the home if anything un-pushed matters, then remove the user
-sudo tar czf /root/backup-<AGENT>-$(date +%F).tgz /home/<AGENT>   # keep until sure
+# 3. Take it off the roster (and off fleet-dormant if it is there), commit AND push infra, then
+#    re-run install-host-services to refresh the installed copy. A stale line makes kb-sync, the
+#    monitor and the divergence check look for an agent that no longer exists.
+sed -i '/^<AGENT>$/d' ~/github/<ORG>/infra/fleet-agents ~/github/<ORG>/infra/fleet-dormant
+# 4. Back up the home if anything un-pushed matters, then remove the user. Stopping its services does
+#    not reap stray processes: check first.
+ps -u <AGENT> -o pid,etime,args
+sudo tar czf /root/backup-<AGENT>-$(date +%F).tgz /home/<AGENT>   # holds its tokens: delete it once sure
 sudo userdel -r <AGENT>
-# 4. Remove <AGENT> from infra/fleet-agents, commit + push, and re-run install-host-services —
-#    the divergence check reports a stale roster line (and a stale mirror timer) either way
 ```
+
 5. GitHub (owner, or a token with org admin): **revoke the bot PAT**, remove the bot as collaborator or
    delete the bot account, and **archive the brain repo**.
-4. **Record a decision** documenting the decommission.
+6. **Record a decision** documenting the decommission.
+7. **Verify:** `sudo agentic-divergence-check` reports nothing about `<AGENT>`.
 
 ## Gotchas (learned the hard way)
 

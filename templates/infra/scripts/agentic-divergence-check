@@ -189,7 +189,7 @@ try:
     import yaml
 except ImportError:
     sys.stderr.write("PyYAML missing\n"); sys.exit(2)
-# `work` (2026-12-22): a work file under a brain's work/ — one per piece of multi-session work; its own
+# `work` (2026-12-22): a work file under a brain's work/ — one per larger or suspended piece of work; its own
 # pass is check_work below.
 ALLOWED={'skill','decision','policy','memory','tool-registry','template','reference','directory-readme','working-doc','routine','work'}
 R,N=sys.argv[1],sys.argv[2]; bad=0
@@ -257,7 +257,7 @@ PY
 }
 
 # --- work files: <brain>/work/<name>.md while open, work/archive/<name>.md once closed (2026-12-22) ---
-# One file per piece of multi-session work; frontmatter `type: work`, `state: open|closed`, `audit:` (the
+# One file per larger or suspended piece of work; frontmatter `type: work`, `state: open|closed`, `audit:` (the
 # repo-relative path of the closing verifier's report, empty while open), optional `due: YYYY-MM-DD`.
 # work/reports/ holds those reports and a README.md anywhere in work/ is not a work file: neither is read.
 # Reported: [info] each open file and its age; [DRIFT] closed or archived without an existing audit

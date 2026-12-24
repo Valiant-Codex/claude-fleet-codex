@@ -145,6 +145,6 @@ update, the release. Something not in it sends a success (`changed: …`) before
 figures that move by themselves are left out (commits, days, exit codes, line numbers, the index size),
 never every digit: a file `fix-142` beside `fix-141`, or the next version, is a new finding. A run by
 hand has no such file: it neither compares nor remembers. Fixture tests: `tests/divergence-report.test.sh`
-and `tests/divergence-work-tracking.test.sh` in `infra`.
+and `tests/divergence-work-files.test.sh` in `infra`.
 
 **Get it clean, then keep it clean.** A check that always reports something trains you to ignore it.

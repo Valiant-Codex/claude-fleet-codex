@@ -8,11 +8,45 @@ milestone.
 
 ## [Unreleased]
 
+## [0.16.0] — 2026-12-24 — A rename in the app reaches the registry; an accuracy pass over the docs
+
+### Added
+
+- `templates/infra/bin/claude-topic`: a topic renamed in the Claude app keeps its link, and the next `list`,
+  `restart`, `stop`, `rotate` or `fork` copies the name into `deploy/topics.tsv` and commits it. `list --json`
+  only reads. New cases in `tests/claude-topic-rename.test.sh`, which fail on the 0.15.3 script.
+- `manage-agents`: how to put an agent to sleep and wake it. The docs and the scripts already assumed dormancy;
+  no procedure shipped.
+- `knowledge-governance-workflow`: how to read a decision record and tell whether it has been superseded.
+- `fleet-monitoring`: two known causes of a false "behind origin" line.
+
 ### Changed
 
-- `work-tracking`, the memory policy and the brain template say when work gets a file: more than 5 things to deliver, or 2 or
-  more with any still open at the end of the day or done while the owner is away. Below that, a numbered list in chat
-  answered row by row. Reason: "more than one session" separated nothing, since a session can last days.
+- **`claude-topic list` prints the name first and the key last.** A script that reads its columns must change;
+  `list --json` is unchanged.
+- `work-tracking`, the memory policy, the brain template, `docs/` and the READMEs say when work gets a file: more
+  than 5 things to deliver, or 2 or more with any still open at the end of the day or done while the owner is
+  away. Below that, a numbered list in chat answered row by row. Reason: "more than one session" separated
+  nothing, since a session can last days.
+- The root-agent is the sole writer of `kb-agent-shared` everywhere: `fleet-brain-change`, `approval-policy.md`,
+  `github-access-policy.md` and `references/github-access.md` each allowed another writer, against `skillify`.
+- The four root-agent skills say in their description when to use them.
+- `README.md`: the OpenClaw and Hermes Agent comparison checked again in December 2026; both keep Markdown memory,
+  have their own apps and can run several agents.
+- `docs/context-budget.md`: a second measurement (2.1.358). Own content is no longer the smallest slice.
+- `docs/getting-started.md`: Hetzner plans and prices of December 2026 (CX22 and CX32 are withdrawn), the console's
+  root password, the Tailscale re-check.
+- `docs/console.md`: the Work, Routines and Backups pages of the reference console.
+
+### Fixed
+
+- `docs/monitoring.md` still said topics are rotated at every boot (retired in 0.10.0).
+- `docs/memory.md` said Git wins over the runtime memory; the policy says the live system decides.
+- `docs/getting-started.md` did not install `python3-yaml`, which the daily divergence check needs.
+- `manage-agents`, removal: a stopped topic kept its enablement link, and the roster line went after the user.
+- `fleet-monitoring` listed four of the seven settings `agentic-monitor` reads.
+- `docs/divergence-check.md` named a test file that does not exist; `docs/app-layer.md` named a console removed in
+  November; the 0.15.3 entry below had no link.
 
 ## [0.15.3] — 2026-12-23 — The secret manager does not live on the box
 
@@ -2040,6 +2074,8 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.16.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.0
+[0.15.3]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.3
 [0.15.2]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.2
 [0.15.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.1
 [0.15.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.15.0

@@ -150,7 +150,7 @@ A row is one deliverable in one place, with what makes it finished:
   closed or archived without an existing `audit` report, with `state` disagreeing with its folder, or
   unreadable. A stale file is updated or closed, never touched to reset the clock.
 - **Adopting this with WIP memories already open:** leave them as they are until their work ends; new
-  multi-session work gets a work file, not a WIP memory. The reference deployment chose not to convert
+  larger work gets a work file, not a WIP memory. The reference deployment chose not to convert
   them.
 
 ## Related

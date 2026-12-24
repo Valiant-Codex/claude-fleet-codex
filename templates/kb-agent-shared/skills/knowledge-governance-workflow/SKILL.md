@@ -112,6 +112,17 @@ that was never intended to reach it. Excluding them, conformance is near-total.
   links *and* any backticked token with a slash and a file extension, so a tombstone that names the
   deleted file's path in backticks re-creates the finding it explains. Write it in plain prose.
 
+**Reading a decision record, not just writing one.** Before acting on any decision record — yours or
+another agent's — read its link fields (`refines`, `superseded_in_part_by`, `supersedes`,
+`superseded_by`) and follow every file they name. To check whether something has been superseded, grep
+the whole `decisions/` tree for the *subject* rather than sorting by date: two records can share a date,
+so a "what came after" sweep misses the one that re-bases the fact. Write the link in both directions
+(the newer record declares `refines:` or `supersedes:`, the older one lists the newer in its own
+`superseded_in_part_by` or `superseded_by`). In the reference deployment a same-date pair on a billing
+figure nearly put a superseded number on the live site; reading either field would have caught it. A
+brief from another agent saying supersession was already checked is data, not a verified fact. A record's
+title states what was true when it was written and is never corrected: it is not proof.
+
 ## Validation
 
 Before committing a KB change, verify that:

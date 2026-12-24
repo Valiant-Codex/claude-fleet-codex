@@ -40,7 +40,7 @@ Markdown ([OKF](https://github.com/GoogleCloudPlatform/knowledge-catalog)-inspir
 - `deploy/` — the runtime wiring (`topics.tsv`, `claude-settings.json`, per-agent systemd user units).
 - `routines/` *(optional)* — scheduled routine definitions, run by `claude-routine` only in the version
   the owner approved ([`runtime.md`](runtime.md#routines)).
-- `work/` — one work file per piece of multi-session work (plan, state, log), checked by a separate
+- `work/` — one work file per larger or suspended piece of work (plan, state, log), checked by a separate
   verifier before the owner approves it and before closure; `work/archive/` once closed, the
   verifiers' reports in `work/reports/` (the shared `work-tracking` skill).
 - `shared/` — a symlink to the sibling clone of `kb-agent-shared`.

@@ -2,7 +2,7 @@
 name: patch-management
 type: skill
 title: Patch Management (OS / Dokploy / container images)
-description: Operating procedure for keeping the VPS patched — automatic OS security (unattended-upgrades, optional ESM + Livepatch), deliberate Dokploy + container-image updates (backup + review + deploy), surfaced daily by agentic-divergence-check.
+description: Keep the VPS patched — automatic OS security (unattended-upgrades, optional ESM + Livepatch), deliberate Dokploy and container-image updates with backup, review and deploy. Use when the owner asks about updates or patching, when the daily drift report flags a pending update, or before deploying a stack whose image is stale. Also use for a kernel reboot (`/var/run/reboot-required`), updating Dokploy itself, `apt upgrade`, and a floating image tag before a redeploy.
 tags:
 - skill
 - updates

@@ -261,7 +261,9 @@ usage() {
   # any future alias, and the help should match how it was invoked.
   cat <<EOF
 Usage (systemd-managed topics — no tmux):
-  $PROG list [--json]               list topics: key, state, sessionId, display name.
+  $PROG list [--json]               list topics: name, state, sessionId, key.
+                                    A name changed in the Claude app is copied into the
+                                           registry first (and committed); --json only reads.
                                     --json prints one JSON document for machines: every
                                            status --porcelain field per topic, joined by
                                            cgroup to the live process status that
@@ -367,6 +369,39 @@ claude_pid_for() {
   local mp; mp="$(systemctl --user show -p MainPID --value "$(svc "$1")" 2>/dev/null || true)"
   [ -n "${mp:-}" ] && [ "$mp" != 0 ] || return 0
   pgrep -P "$mp" -f 'claude' 2>/dev/null | head -1 || true
+}
+# The registry follows the Claude app (2026-12-23). A rename made in the app is recorded only
+# in the live session file, as nameSource "user"; until this, the table and the registry kept the
+# name the topic was created with, and `rotate` or `fork` launched the next conversation under it.
+# Names with another nameSource (derived "<agent>-50", auto titles) are not the owner's and are ignored.
+# A name the registry would refuse (tab, newline, leading dash) prints nothing: the file is
+# agent-writable, and this value ends up as a claude argument.
+app_name_live() {  # app_name_live <key>
+  local pid; pid="$(claude_pid_for "$1")"
+  [ -n "$pid" ] && [ -f "$SESS_DIR/$pid.json" ] || return 0
+  python3 - "$SESS_DIR/$pid.json" <<'PY' 2>/dev/null || true
+import json, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+n = d.get("name")
+if d.get("nameSource") == "user" and isinstance(n, str):
+    n = n.strip()
+    if n and n.isprintable() and not n.startswith("-"): print(n)
+PY
+}
+topic_name() {  # topic_name <key> — the name the owner sees: the app's if they set one, else the registry's
+  local n; n="$(app_name_live "$1")"
+  [ -n "$n" ] || n="$(reg_name "$1")"
+  printf '%s\n' "$n"
+}
+# Copy the app's name into the registry row. No restart, same link. Only for a registered topic.
+sync_name() {  # sync_name <key>
+  local n old
+  reg_has "$1" || return 0
+  n="$(app_name_live "$1")"; old="$(reg_name "$1")"
+  [ -n "$n" ] && [ "$n" != "$old" ] || return 0
+  tsv_upsert "$REG" "$1" "$n"
+  err "note: '$1' was renamed in the app: \"$old\" is now \"$n\" in ${REG##*/}"
+  reg_commit rename "$1"
 }
 # Live sessionId from the running claude's session file.
 session_id_live() {
@@ -552,14 +587,23 @@ report_leftovers() {  # report_leftovers <key> <cgroup read before the stop>
 }
 
 # --- commands ----------------------------------------------------------------
+# The name comes first: it is what the owner knows a topic by; the key, last, is what the verbs take.
+# Padded by hand because printf pads by bytes, so an accented name would shift its row.
 cmd_list() {
   require_systemd
-  printf '%-18s %-12s %-38s %s\n' KEY STATE SESSION_ID DISPLAY
-  local k st
+  local k st n w=4 i
+  local -a ks=() sts=() ns=()
   for k in $(all_keys); do
     if unit_known "$k"; then st="$(svc_state "$k")"; [ -n "$st" ] || st=unknown
     else st="not-started"; fi
-    printf '%-18s %-12s %-38s %s\n' "$k" "$st" "$(state_sid "$k")" "$(reg_name "$k")"
+    sync_name "$k"
+    n="$(reg_name "$k")"; [ -n "$n" ] || n="<no name>"
+    [ "${#n}" -le "$w" ] || w="${#n}"
+    ks+=("$k"); sts+=("$st"); ns+=("$n")
+  done
+  printf '%-*s  %-12s %-38s %s\n' "$w" NAME STATE SESSION_ID KEY
+  for i in "${!ks[@]}"; do
+    printf '%s%*s  %-12s %-38s %s\n' "${ns[$i]}" "$((w - ${#ns[$i]}))" '' "${sts[$i]}" "$(state_sid "${ks[$i]}")" "${ks[$i]}"
   done
 }
 
@@ -586,8 +630,8 @@ cmd_list_json() {
 import json, os, re, sys
 def app_name(pid):
     # A rename made in the Claude app is recorded in the live session file as nameSource "user",
-    # and it survives restart and /clear (verified 2026-12-02); the registry name is only used to
-    # launch a NEW conversation. So the name the owner sees in the app is this one, when present.
+    # and it survives restart and /clear (verified 2026-12-02); the registry gets it at the next
+    # `list`, restart, stop, rotate or fork (sync_name). So the name the owner sees in the app is this one, when present.
     # "derived" names (<agent>-50) are the CLI's own invention and are never shown.
     try:
         d = json.load(open(os.path.join(os.environ["SESS_DIR"], "%d.json" % pid)))
@@ -716,7 +760,7 @@ cmd_status() {
   if [ "$porcelain" = 1 ]; then cmd_status_porcelain "$k"; return 0; fi
   stored="$(state_sid "$k")"; live="$(session_id_live "$k")"
   echo "key:        $k"
-  echo "display:    $(reg_name "$k")"
+  echo "display:    $(topic_name "$k")"
   echo "state:      $(svc_state "$k") / enabled=$(systemctl --user is-enabled "$(svc "$k")" 2>/dev/null || true)"
   echo "sessionId:  ${stored:-<none stored>}  (live: ${live:-<not running>})"
   [ -z "$stored" ] || [ -z "$live" ] || [ "$stored" = "$live" ] || \
@@ -784,6 +828,7 @@ sid_to_abandon() {  # sid_to_abandon <key>
 cmd_rotate() {
   local key="$1" old
   require_valid_key "$key"; require_systemd; require_registry; require_known_key "$key"
+  sync_name "$key"
   # Record the id actually being abandoned. This preferred the STORED pointer, so on a drifted
   # topic it wrote the wrong id into topics.rotated and the conversation being destroyed was
   # recorded nowhere — the opposite of what the note below promises. Live wins; disk-derived is
@@ -820,6 +865,7 @@ cmd_rotate() {
 cmd_fork() {
   local key="$1" src got st b
   require_valid_key "$key"; require_systemd; require_registry; require_known_key "$key"
+  sync_name "$key"
   [ -n "$(reg_name "$key")" ] || \
     die "'$key' has no display name in $REG — refusing to fork (the service would fail-loop)"
   src="$(sid_to_abandon "$key")"
@@ -873,7 +919,7 @@ cmd_rename() {  # rename <key> "<Display Name>"
   local key="$1" name="$2" old src
   require_valid_key "$key"; require_systemd; require_registry; require_known_key "$key"
   require_display_name "$name"
-  old="$(reg_name "$key")"
+  old="$(topic_name "$key")"
   if [ "$old" = "$name" ]; then echo "'$key' is already named \"$name\" — nothing changed"; return 0; fi
   [ "$(svc_state "$key")" = active ] || \
     die "'$key' is not running — start it first ('$PROG restart $key'), then rename it"
@@ -882,6 +928,10 @@ cmd_rename() {  # rename <key> "<Display Name>"
   [ -n "$src" ] || die "'$key' has no conversation to carry over — nothing to rename"
   require_uuid "source sessionId" "$src"
   transcript_exists "$src" || die "sessionId $src for '$key' has no transcript on disk — refusing to rename"
+  # The registry row changes only once the process is down: while it runs its session file still has
+  # the old name, and a `list` in that moment would copy it back.
+  save_sid "$key" "$src"
+  systemctl --user stop "$(svc "$key")" || die "systemctl stop failed for $(svc "$key") — nothing renamed"
   tsv_upsert "$REG" "$key" "$name"
   reg_commit rename "$key"
   err "note: renamed '$key' from \"${old:-<none>}\" to \"$name\" in ${REG##*/}; forking so the app shows it"
@@ -889,10 +939,8 @@ cmd_rename() {  # rename <key> "<Display Name>"
   # 2026-12-02 a fork launched as "... Four" came up locally named "... Three", the older title. So
   # write the new title INTO the conversation too, with the documented `/rename` (also available
   # with -p), before forking: title and launch name then agree, whichever of the two the app uses.
-  # The process is stopped first (two writers on one transcript can lose messages, vendor docs)
+  # The process is already stopped (two writers on one transcript can lose messages, vendor docs)
   # and the sessionId pinned, so fork resumes exactly the conversation that was just retitled.
-  save_sid "$key" "$src"
-  systemctl --user stop "$(svc "$key")" || die "systemctl stop failed for $(svc "$key") — registry renamed; run '$PROG fork $key' to finish"
   if ! ( cd "$HOME_DIR" && timeout 120 claude -p --resume "$src" "/rename $name" </dev/null >/dev/null 2>&1 ); then
     err "warning: could not write the new title into $src — forking anyway; if the app keeps an older title, rename it there"
   fi
@@ -1015,7 +1063,7 @@ cmd_rotate_all() {
     for k in $(all_keys); do
       systemctl --user is-enabled --quiet "$(svc "$k")" 2>/dev/null || continue
       old="$(sid_to_abandon "$k")"; [ -n "$old" ] || old='<none — plain fresh start>'
-      printf '%-18s %-38s %s\n' "$k" "$old" "$(reg_name "$k")"
+      printf '%-18s %-38s %s\n' "$k" "$old" "$(topic_name "$k")"
     done
     err "dry run: nothing was changed. $total topic(s) would be rotated."
     return 0
@@ -1027,7 +1075,7 @@ cmd_rotate_all() {
 
   for k in $(all_keys); do
     systemctl --user is-enabled --quiet "$(svc "$k")" 2>/dev/null || continue
-    name="$(reg_name "$k")"; [ -n "$name" ] || name="$k"
+    name="$(topic_name "$k")"; [ -n "$name" ] || name="$k"
     old="$(sid_to_abandon "$k")"; [ -n "$old" ] || old='-'
     # Subshell: a die() inside cmd_rotate must not abandon the remaining topics half-done.
     # It MUST be the condition of an `if`. `( cmd_rotate "$k" ); rc=$?` does NOT work: under
@@ -1132,6 +1180,7 @@ cmd_restart() {
   done
   [ -n "$key" ] || { usage; exit 2; }
   require_valid_key "$key"; require_systemd; require_registry; require_known_key "$key"
+  sync_name "$key"
 
   # Without a display name, `run` exits 1 and Restart=always fail-loops the unit.
   [ -n "$(reg_name "$key")" ] || \
@@ -1209,6 +1258,7 @@ cmd_stop() {
   Known topics: $(all_keys | paste -sd' ' - || true)"
   fi
   before="$(svc_state "$key")"
+  sync_name "$key"                             # once stopped, the app's name can no longer be read
   [ "$before" = active ] || err "note: '$key' was already '$before'"
   # Record the live sessionId first, so this topic can be resumed rather than restarted blank.
   sid="$(session_id_live "$key")"
@@ -1237,7 +1287,7 @@ cmd_remove() {
   local gone; gone="$(sid_to_abandon "$key")"
   if [ -n "$gone" ]; then
     umask 077
-    printf '%s\t%s\t%s\t%s\n' "$(date -Is)" "$key" "$gone" "removed:$(reg_name "$key")" >> "$ROTATED" \
+    printf '%s\t%s\t%s\t%s\n' "$(date -Is)" "$key" "$gone" "removed:$(topic_name "$key")" >> "$ROTATED" \
       || die "could not append to $ROTATED — refusing to remove '$key' with no record of $gone"
     err "note: recorded $gone for '$key' in $ROTATED before removing — its transcript stays on disk"
   fi
@@ -1263,7 +1313,7 @@ cmd_remove() {
 # Restoring is by hand: copy <sid>.jsonl (and <sid>/) back into $PROJ_DIR/<project>/, then
 # register a topic on that sessionId. Every check that can refuse runs before anything stops.
 cmd_archive() {
-  local key="$1" sid f proj dest
+  local key="$1" sid f proj dest name
   require_valid_key "$key"; require_systemd
   reg_has "$key" || unit_known "$key" || die "unknown topic '$key' — nothing to archive.
   Known topics: $(all_keys | paste -sd' ' - || true)"
@@ -1277,6 +1327,7 @@ cmd_archive() {
   dest="$STATE_DIR/archive/$(date +%F)-$key-${sid:0:8}"
   [ -e "$dest" ] && die "$dest already exists — refusing to overwrite an archive"
   ( umask 077; mkdir -p "$STATE_DIR/archive" && mkdir "$dest" ) 2>/dev/null || die "could not create $dest — '$key' unchanged"
+  name="$(topic_name "$key")"                  # read before the stop: the app's name goes with it
   # Stop first, so the copy is of a transcript nothing is writing to.
   CG_BEFORE="$(unit_cgroup "$key")"
   systemctl --user stop "$(svc "$key")" 2>/dev/null || true
@@ -1286,7 +1337,7 @@ cmd_archive() {
   if [ -z "$why" ]; then cmp -s "$f" "$dest/$sid.jsonl" || why="the copy of $sid differs from the original"; fi
   if [ -z "$why" ]; then
     printf 'key\t%s\nname\t%s\nsession\t%s\nproject\t%s\narchived\t%s\n' \
-      "$key" "$(reg_name "$key")" "$sid" "$proj" "$(date -Is)" > "$dest/topic.tsv" || why="could not write $dest/topic.tsv"
+      "$key" "$name" "$sid" "$proj" "$(date -Is)" > "$dest/topic.tsv" || why="could not write $dest/topic.tsv"
   fi
   [ -z "$why" ] || die "$why — '$key' is stopped but NOT removed; '$PROG restart $key' brings it back"
   err "note: conversation $sid of '$key' archived in $dest"

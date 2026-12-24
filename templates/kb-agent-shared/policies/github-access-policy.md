@@ -117,7 +117,7 @@ Three example archetype agents: **root-agent** (privileged infra/ops, has sudo),
 | `kb-agent-ops-<root-agent>` | RW | — | — | root-agent's brain |
 | `kb-agent-cos-<cos-agent>` | — | RW | — | cos-agent's brain |
 | `kb-agent-dev-<dev-agent>` | — | — | RW | dev-agent's brain |
-| `kb-agent-shared` | **RW** | R | R | governance **and `shared/skills/`**. The **root agent is the sole direct writer**: this layer carries instructions every agent auto-loads through the unreviewed auto-sync channel, so write here is effectively write into the privileged agent's context, and belongs to the **least**-injection-exposed principal. The cos-agent — which ingests web, email and tickets — reads only, and requests changes. |
+| `kb-agent-shared` | **RW** | R | R | governance **and `shared/skills/`**. The **root agent is the sole direct writer**: this layer carries instructions every agent auto-loads through the unreviewed auto-sync channel, so write here is effectively write into every agent's context, and belongs to a single, privileged writer. The cos-agent — which ingests web, email and tickets — reads only, and requests changes. |
 | `kb-agent-template` | RW | — | — | the seed brain; the root-agent provisions new agents from it (`manage-agents`). Same argument as the row above: a template is instructions a future agent will load. |
 | `infra` | RW | — | — | infra / ops (host layer, root-agent only) |
 | `kb-business` | — | RW | — | business KB |
@@ -132,7 +132,7 @@ Read is **org-wide** (base permission `read`); the RW/R/— entries above theref
 
 ### Future agents
 
-- New agent → new bot account + Group email, added as collaborator to its own `kb-agent-<role>-<name>` (RW) + `kb-agent-shared` (RW for KB-maintaining agents, R for build/consumer agents) + `kb-agent-template` (R if it needs to re-scaffold), plus any domain repos it needs. Record additions in this matrix.
+- New agent → new bot account + Group email, added as collaborator to its own `kb-agent-<role>-<name>` (RW) + `kb-agent-shared` (R — the root-agent stays its sole writer) + `kb-agent-template` (R if it needs to re-scaffold), plus any domain repos it needs. Record additions in this matrix.
 - A personal-assistant agent scoped to the owner's personal account (e.g. `<owner-github>/kb-personal` as its brain) lives outside the business org and is not part of this org matrix.
 
 ## Migration

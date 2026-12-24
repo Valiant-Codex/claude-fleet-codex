@@ -54,8 +54,9 @@ Two properties keep it trustworthy:
 
 And one property it does **not** have. "Every agent's topic sessions active" means the systemd units
 are running — it does **not** mean the Remote Control bridges are reachable. That failure is
-server-side and invisible from the box, so no monitor can catch it; the fleet handles it by rotating
-every topic at boot rather than by checking. See [`runtime.md`](runtime.md), "`active` is not
+server-side and invisible from the box, so no monitor can catch it. Topics resume at boot and normally
+reconnect; after a reboot open the apps, and `claude-topic fork` any topic that answers "session can't be
+found". See [`runtime.md`](runtime.md), "`active` is not
 `reachable`".
 
 ## Setup (done during bring-up)

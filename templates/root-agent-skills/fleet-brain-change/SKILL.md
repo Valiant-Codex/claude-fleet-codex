@@ -2,7 +2,7 @@
 name: fleet-brain-change
 type: skill
 title: Fleet Brain Change (apply a coordinated change across agent brains)
-description: How the privileged root-agent applies a change to one or several agents' brain repos without any agent holding cross-repo write — by operating on-box as each agent's Unix user and committing with that agent's own bot token.
+description: "Apply a change to another agent's brain repo without any agent holding cross-repo write — by operating on-box as that agent's Unix user and committing with its own bot token. Use whenever an edit must land in an agent's repo that is not your own: a skill, a CLAUDE.md, a memory correction, or one change coordinated across several agents at once. Also use when a git push to another agent's repo answers 403, when a commit went out but the push did not (a syntax error near '&&'), and when another brain clone is dirty and kb-sync skips it."
 tags:
 - skill
 - fleet
@@ -28,7 +28,7 @@ radius the fleet security model closes (see `docs/multi-agent-governance.md`).
 
 ## Principle
 
-Broad write belongs to the **least-exposed, most-privileged** actor (the root-agent, or the owner as org
+Broad write belongs to a **single privileged** actor (the root-agent, or the owner as org
 owner) — **never** the most-exposed one (the cos-agent, which ingests untrusted web/email). The
 root-agent is root on the box, so it can already act as any user; using that for coordinated edits
 **adds no new power** (it is inherent to the single-box model). Attribution stays correct because each
@@ -39,31 +39,21 @@ common to all agents should live in shared (written once, read by all via the `s
 needs no per-brain write at all and is the right tool for ~90% of "apply to everyone" cases. Use this
 procedure only for genuinely **per-brain** content.
 
-**`kb-agent-shared` itself is written this same way.** The root-agent holds **no direct write** on
-`kb-agent-shared` by choice — a single designated maintainer is the sole direct writer, for a clean
-single-maintainer collaborator list. So when the root-agent authors shared content (decisions, runbooks,
-policies), it commits **as the designated maintainer of `kb-agent-shared`** in that maintainer's shared
-clone: `pull --ff-only` first, edit as that maintainer with the same hardened `asA` form used
-throughout the Procedure below (`sudo -u`, `--noprofile --norc`, explicit PATH, guarded `head`/`sed`
-rebuild), then commit + push as the maintainer — noting the root-agent's authorship in the commit
-body. The root-agent's own shared clone is read-only (its token 403s on push).
+**`kb-agent-shared` is written directly by the root-agent, its sole writer.** `shared/skills/` is
+*instructions every agent loads*, and it reaches every brain through the unreviewed auto-sync, so a write
+there is a write into every agent's context: one writer, one reviewable channel. The other agents read it
+and ask for changes (`policies/github-access-policy.md`). Author in your own clone, push with your own
+token.
 
-> If instead your deployment makes the **root-agent** the sole direct writer on `kb-agent-shared` —
-> a defensible choice, since `shared/skills/` is *instructions every agent loads* and reaches every
-> brain through an unreviewed auto-sync, so a single reviewable writer beats several — then this
-> paragraph does not apply: author in your own clone and push with
-> your own token. Pick one and write it down; the failure mode is an agent that assumes the other
-> arrangement and silently 403s.
->
-> Either way, **never edit through `shared/`**: it is the main checkout every agent reads live and
-> kb-sync keeps current. Work in a linked worktree of that clone (`git -C <clone> fetch -q && git -C
-> <clone> worktree add --no-track ../kas-wt-<topic> -b <branch> origin/main`), commit there, land with
-> `git push origin HEAD:main` (rejected: fetch, rebase, push again), and remove the worktree and branch
-> only when `git rev-list origin/main..HEAD` is empty. An uncommitted edit left in the main checkout
-> blocks kb-sync's ff-only pull on that repo silently and indefinitely.
->
-> And no agent writes a handoff into `kb-agent-shared`: handoffs are relayed in chat or kept in a
-> ledger repo no agent auto-loads (the Claude Fleet Codex docs, `multi-agent-governance.md`).
+**Never edit through `shared/`**: it is the main checkout every agent reads live and kb-sync keeps
+current. Work in a linked worktree of that clone (`git -C <clone> fetch -q && git -C <clone> worktree add
+--no-track ../kas-wt-<topic> -b <branch> origin/main`), commit there, land with
+`git push origin HEAD:main` (rejected: fetch, rebase, push again), and remove the worktree and branch only
+when `git rev-list origin/main..HEAD` is empty. An uncommitted edit left in the main checkout blocks
+kb-sync's ff-only pull on that repo silently and indefinitely.
+
+No agent writes a handoff into `kb-agent-shared`: handoffs are relayed in chat or kept in a
+ledger repo no agent auto-loads (the Claude Fleet Codex docs, `multi-agent-governance.md`).
 
 ## Procedure
 

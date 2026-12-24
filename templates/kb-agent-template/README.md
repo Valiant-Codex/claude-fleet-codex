@@ -48,7 +48,7 @@ a brain-in-Git is. See docs/portability.md in the claude-fleet-codex repo.
 | `tools/` | This agent's tool notes. |
 | `skills/` | This agent's skills, **folder-per-skill** (`<name>/SKILL.md`); fleet-common ones symlink `shared/skills/*`. See docs/skills.md in the claude-fleet-codex repo. |
 | *(optional)* `routines/` | Scheduled routine definitions (`routines/<name>.md`, `type: routine`), only in a fleet that installs `claude-routine`; written by the agent, run only in the version <OWNER> approved. See the shared `agent-routine` skill. |
-| `work/` | One work file per piece of multi-session work (`type: work`): plan, state and log, checked by a separate verifier before approval and before closure. Closed files move to `work/archive/`; the verifiers' reports go to `work/reports/`. See the shared `work-tracking` skill. |
+| `work/` | One work file per larger or suspended piece of work (`type: work`): plan, state and log, checked by a separate verifier before approval and before closure. Closed files move to `work/archive/`; the verifiers' reports go to `work/reports/`. See the shared `work-tracking` skill. |
 | `memory/` | This agent's durable memory — two tiers: `distilled-memory.md` (hand-curated standing decisions) and machine-mirrored `auto/`. See docs/memory.md in the claude-fleet-codex repo. |
 | `shared/` | Symlink → sibling clone `../kb-agent-shared` (global policies, decisions, runtime reference). |
 

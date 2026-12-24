@@ -73,7 +73,7 @@ a third-party plugin is worth adopting; its update channel and its hooks are not
 In the reference deployment (see [`reference-architecture.md`](reference-architecture.md)):
 
 - the **root-agent (Durin)** runs Dokploy on the VPS, owns the Cloudflare zone (Tunnel + Access in front
-  of admin UIs like Dokploy and a Cockpit console), runs the daily backups, and operates the
+  of admin UIs like Dokploy's), runs the daily backups, and operates the
   `agentic-monitor` heartbeat;
 - the **root-agent** owns the application layer since 2026-08-22, but never builds or deploys as
   itself: `npm`, `npx` and `wrangler` run as an unprivileged `builder` Unix user, from a clone of an

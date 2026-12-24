@@ -2,7 +2,7 @@
 name: fleet-monitoring
 type: skill
 title: Monitoring & Alerting (agentic-monitor + healthchecks.io)
-description: Operational runbook for the fleet's single monitoring component — the host-level agentic-monitor check and its external dead-man's switch — how to read an alert, test it, tune noise, and reinstall on a new box.
+description: Read, test, tune and reinstall the fleet's monitoring — the host-level agentic-monitor check and its healthchecks.io dead-man's switch. Use when an alert fires, when an alert should have fired and did not, when tuning noise, or when standing monitoring up on a new box. Also use for the daily agentic-divergence-check report and its findings ("behind origin", kb-sync skipping a repo), when that unit shows failed, for topics-down, to test the alert chain, and when editing MONITOR_EXPECT_CONTAINERS or the MONITOR_EXCLUDE_* lists.
 tags:
 - skill
 - monitoring
@@ -22,9 +22,11 @@ Design + rationale: the Claude Fleet Codex docs (`monitoring.md`). This is the o
   present** (dokploy/traefik core — catches an exited/vanished proxy) + **HTTP liveness** of traefik/dokploy
   (catches an up-but-broken reverse proxy = site down); disk; **available memory**; failed systemd units;
   kb-sync freshness; **every agent's topic sessions active**.
-- **Hysteresis:** a problem must persist **2 cycles** before a `/fail` (no single-blip alarms).
-- **Config:** `/etc/agentic-monitor.env` (mode 600, **not in git**) — `HC_URL`, `DISK_MAX`,
-  `MONITOR_EXCLUDE_CONTAINERS`, `MONITOR_EXCLUDE_UNITS`.
+- **Hysteresis:** a problem must persist **2 cycles** before a `/fail` (no single-blip alarms), except
+  low memory, which alarms at once.
+- **Config:** `/etc/agentic-monitor.env` (mode 600, **not in git**) — seven keys: `HC_URL`, `DISK_MAX`,
+  `MONITOR_MEM_MIN_PCT`, `MONITOR_EXPECT_CONTAINERS`, `MONITOR_HTTP_CHECKS`, `MONITOR_EXCLUDE_CONTAINERS`,
+  `MONITOR_EXCLUDE_UNITS`. `UPDATE_HC_URL` in the same file belongs to `agentic-divergence-check`.
 - **Source (portable):** `<ORG>/infra` — `scripts/agentic-monitor`,
   `systemd/agentic-monitor.{service,timer}`, `systemd/agentic-monitor.env.example`.
 
@@ -64,6 +66,16 @@ Design + rationale: the Claude Fleet Codex docs (`monitoring.md`). This is the o
   manifest row, and leaves the daily divergence check comparing the new binary against whatever
   source the manifest still names.
 
+## False "behind origin" lines in the daily report
+
+- **A delayed alarm from an unpushed repo.** `memory-mirror` refuses to push when its repo already has
+  unpushed commits, but that guard runs only once there is new memory to commit. A repo can sit
+  committed-but-unpushed for days looking green, then alarm on an unrelated night. Push it, then run the
+  unit by hand so the failure clears on a real success.
+- **A race with a commit in progress.** Run by hand while another session is landing work, the check can
+  show drift that is minutes old: kb-sync runs every 15 minutes. Compare its last run with the newest
+  commit on the remote before acting.
+
 ## Portability (new VPS)
 
 Clone `<ORG>/infra`, run `scripts/install-host-services` (installs kb-sync + agentic-monitor +
@@ -72,7 +84,7 @@ the Claude Fleet Codex docs (`config-model.md`).
 
 ## Not covered (by choice)
 
-- **Backup restore-test** — deferred (the owner trusts your VPS provider for now); a future second
-  healthchecks.io check can cover "backup job didn't run".
+- **Backups** — the template does not check them. Add a healthchecks.io check that your backup job
+  pings on success, and test a restore by hand now and then: a job that ran is not a backup that restores.
 - **App deploy events** — Dokploy's native notifications can cover these if wired; not load-bearing, and
   they run in Docker so they are not the critical alarm path.

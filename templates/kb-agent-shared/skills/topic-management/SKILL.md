@@ -31,7 +31,7 @@ the same wrapper as that agent's Unix user (`manage-agents`).
 ## Commands
 
 ```bash
-claude-topic list                       # key, state, sessionId, display name
+claude-topic list                       # name, state, sessionId, key (tell the owner the name, not the key)
 claude-topic urls                       # every topic's Remote Control URL
 claude-topic status <key>               # service state + stored/live/derived sessionId
 claude-topic status <key> --porcelain   # the same as field<TAB>value lines, with a drift verdict
@@ -100,8 +100,10 @@ a new name on a new session (measured in the reference deployment: a restart wit
 Costs: the link changes, the old entry leaves the app's list, and a question pending in the session
 is lost, so check it is not waiting first. A stopped topic is refused: start it, then rename.
 
-A rename made in the Claude app also works and survives restart and `/clear`; `list --json` shows it
-as `app_name`. It does not change the registry name.
+A rename made in the Claude app also works, keeps the same link and restarts nothing: prefer it. It
+survives restart and `/clear`. The registry follows it: the next `list`, `restart`, `stop`, `rotate` or
+`fork` copies the app's name into the registry row and commits it. `list --json` never writes; it
+publishes the app's name as `app_name`. The topic key never changes.
 
 ## Removing and archiving — human-confirm with the owner first
 
@@ -165,7 +167,7 @@ Control>`.
 
 ## MCP servers are a standing context tax — park what you do not use
 
-Every MCP tool **name** sits in the always-on context at roughly 16 tokens, whether or not you touch
+Every MCP tool **name** sits in the always-on context at roughly 16 to 25 tokens, whether or not you touch
 that server. One ~546-tool server measured 8,824 tokens — 23% of a whole session — paid on every
 session forever. `mcp-park` moves a server's definition between `~/.claude.json` (attached)
 and `~/.config/agent/mcp-parked.json` (parked), atomically and **without ever printing it**: the

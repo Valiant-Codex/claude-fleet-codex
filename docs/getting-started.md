@@ -7,8 +7,9 @@ example VPS and **Tailscale** for easy, safe access. If you already run Linux bo
 [README](../README.md) + [`README_AGENT.md`](../README_AGENT.md) are enough for you.
 
 **The plan:** rent a small box → make it reachable the easy way (Tailscale) → lock it down (expose
-nothing) → create the agent's user → install Claude Code → hand the rest to the agent. Budget ~€4–5/mo
-for the VPS, plus your Claude subscription.
+nothing) → create the agent's user → install Claude Code → hand the rest to the agent. Budget about €6/mo
+for the VPS if Hetzner's cheapest line is in stock, €17–20/mo if not (excl. VAT, December 2026), plus your
+Claude subscription.
 
 > Throughout, `sudo` means "run as administrator". When a command starts with `sudo`, you'll be acting
 > with full control of the box — go slowly and read before you press Enter.
@@ -22,16 +23,19 @@ for the VPS, plus your Claude subscription.
 3. Choose:
    - **Location:** nearest to you.
    - **Image:** a **Debian-based** OS — **Debian 12** or **Ubuntu 24.04 LTS**.
-   - **Type:** the smallest shared-vCPU plan is plenty for the agents alone — e.g. **CX22 / CPX11**
-     (~2 vCPU, 4 GB RAM, ~€4/mo). If you'll *also* run apps on it later (Dokploy, n8n, a website),
-     pick 8 GB (**CX32 / CPX21**).
+   - **Type:** a small shared-vCPU plan with 4 GB RAM is plenty for the agents alone: **CX23** (2 vCPU,
+     €5.99/mo) or, when that is sold out, **CPX22** (2 vCPU, from €16.99/mo). If you'll *also* run apps on
+     it later (Dokploy, n8n, a website), pick 8 GB: **CX33** (€8.99/mo) or **CPX32** (from €30.49/mo). EU
+     prices excl. VAT, December 2026, when the CX plans were marked "not available": check
+     [Hetzner's page](https://www.hetzner.com/cloud).
    - **SSH key:** if you have one, add it (most secure). If not, Hetzner will email you a **root
      password** — that's fine, we'll stop using it shortly.
    - **Name:** e.g. `my-ops-01`. This is your `<VPS_HOST>`.
 4. Create the server. Note its **public IP** (you'll need it once, for the first login).
 
-> Keep the **Hetzner web console** in mind: from the server page, the `>_` **Console** button opens a
-> browser terminal directly into the box. That's your **break-glass** access if you ever lock yourself
+> Keep the **Hetzner web console** in mind: from the server page, the **Console** icon opens a
+> browser terminal directly into the box. It asks for the root password; if you created the server with an
+> SSH key, set one first under **Rescue → Reset root password**. That's your **break-glass** access if you ever lock yourself
 > out over the network — you can't be truly stranded.
 
 ## 2. First login
@@ -46,7 +50,7 @@ Accept the fingerprint, enter the root password (or your key unlocks it). You're
 
 ```bash
 apt update && apt -y upgrade
-apt install -y git gh rsync python3     # the tools the agent stack needs; not all are on minimal images
+apt install -y git gh rsync python3 python3-yaml     # the tools the agent stack needs; not all are on minimal images
 ```
 
 ## 3. Make it reachable the easy way — Tailscale
@@ -69,8 +73,11 @@ On **your laptop and phone**: install the Tailscale app, sign in with the **same
 any of your devices, you can reach the box by its tailnet name:
 
 ```bash
-ssh root@my-ops-01        # the short name works once Tailscale MagicDNS is on
+ssh root@my-ops-01        # the short name works through MagicDNS, on by default in new tailnets
 ```
+
+By default Tailscale asks you to confirm your sign-in in the browser about every 12 hours before an SSH
+connection.
 
 > This is the access path you'll use day-to-day for the occasional command (`claude-topic list`,
 > editing a config). Most of the time, though, you'll just *talk to your agent* from the Claude app —
@@ -84,7 +91,7 @@ inbound ports open at all**. So we deny everything inbound.
 1. Verify Tailscale SSH works **first** (step 3) — so you don't lock yourself out. (And remember the
    Hetzner **Console** button is always there as break-glass.)
 2. In Hetzner Cloud → **Firewalls** → **Create Firewall**.
-3. **Inbound rules: delete them all** (leave none). **Outbound: leave as default** (allow all).
+3. **Inbound rules: leave none** (delete any that are pre-filled): an empty list drops all inbound traffic. **Outbound: leave as default** (allow all).
 4. **Apply to** your server.
 
 That's it: the box now accepts *no* unsolicited inbound traffic. You still reach it over Tailscale, and

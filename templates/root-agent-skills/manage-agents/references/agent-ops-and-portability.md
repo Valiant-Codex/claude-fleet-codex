@@ -70,7 +70,7 @@ unit it drives (`claude-topic` → `claude-topic@<key>.service` → `topics.tsv`
 bare `topic` (the compatibility symlink was later removed). It is systemd-native:
 
 ```
-claude-topic list                     # all topics: key, service state, sessionId, display name
+claude-topic list                     # all topics: name, service state, sessionId, key
 claude-topic urls                     # every topic's Remote Control URL (test them BY HAND)
 claude-topic new <key> "<Name>"       # register + enable--now the service, capture the new sessionId
 claude-topic restart <key>            # systemctl restart (resumes the same sessionId)
@@ -81,6 +81,8 @@ claude-topic fork <key>               # same conversation, NEW sessionId + NEW b
                                      #   the recovery when a bridge is really dead and rotate would cost context
 claude-topic rotate-all [--dry-run]   # rotate every enabled topic — manual, fleet-wide reset (no longer at boot)
 claude-topic stop <key>               # stop + disable the service (sessionId is kept)
+claude-topic rename <key> "<Name>"    # new name in registry and app; forks, so the link changes
+claude-topic archive <key>            # copy the conversation to ~/.config/agent/archive/, then remove
 claude-topic remove <key>             # unregister for good: topics.tsv + state + unit (use this, not just `stop`,
                                      #   when a topic is deleted — else agentic-monitor keeps reporting it)
 claude-topic status <key>             # service state + stored/live sessionId + bridge URL
@@ -91,8 +93,8 @@ claude-topic run <key>                # foreground launch (invoked by the system
 **`active` does not mean reachable.** The Remote Control bridge is server-side state that dies with
 the conversation, and nothing on the box can observe it: a topic can be `active`, `enabled`, under
 `Restart=always`, with a valid sessionId — and still answer "session can't be found" in the apps.
-`restart` does not help, because resuming re-announces the same dead bridge; only `rotate` mints a
-new one. `urls` prints what the session *announced*, so opening one is the only proof.
+`restart` does not help, because resuming re-announces the same dead bridge; `fork` mints a new one and
+keeps the history, `rotate` mints a new one and starts blank. `urls` prints what the session *announced*, so opening one is the only proof.
 
 **At boot, topics plain-resume — nothing rotates (0.10.0).** Until 0.10.0 a `rotate-on-boot` unit
 ran `rotate-all` at every boot, so every topic came back blank by design. On a current runtime

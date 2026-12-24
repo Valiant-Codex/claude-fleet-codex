@@ -39,7 +39,7 @@ Address pattern `<agent>-agent@<your-domain>`. Create one per agent, e.g. `root-
 For each repo in the agent's row of the access matrix: repo → Settings → Collaborators and teams → Add people → invite the bot → role **Write** (RW rows) or **Read** (R rows). The bot must accept the invite (log in as bot → accept).
 
 - **root-agent bot:** `kb-agent-ops-<name>` W, `kb-agent-shared` W, `kb-agent-template` W, `infra` W.
-- **cos-agent bot:** `kb-agent-cos-<name>` W, `kb-agent-shared` W, `kb-agent-template` R, `kb-business` W, `kb-intel` W.
+- **cos-agent bot:** `kb-agent-cos-<name>` W, `kb-agent-shared` R, `kb-business` W, `kb-intel` W.
 - **dev-agent bot:** `kb-agent-dev-<name>` W (once created), `kb-agent-shared` R, `acme-website` W, future `web-app` repos W.
 
 (At more agents, prefer a per-agent org **team** with repo access instead of direct collaborators.)
@@ -101,10 +101,10 @@ git ls-remote https://<bot>:<token>@github.com/<ORG>/<BRAIN>.git   # the real te
 ```
 
 Repos per bot (from the access matrix — **write** intent; read is org-wide): root-agent bot →
-`kb-agent-ops-<name>`, `kb-agent-template`, `infra` · cos-agent bot → `kb-agent-cos-<name>`,
-`kb-agent-shared`, `kb-agent-template`, `kb-business`, `kb-intel` · dev-agent bot →
-`kb-agent-dev-<name>`, `acme-website`. Note `kb-agent-shared` appears for the **cos-agent only** — it is
-the sole direct writer in this example; the others read it (org base `read`) and never need a grant.
+`kb-agent-ops-<name>`, `kb-agent-shared`, `kb-agent-template`, `infra` · cos-agent bot →
+`kb-agent-cos-<name>`, `kb-business`, `kb-intel` · dev-agent bot →
+`kb-agent-dev-<name>`, `acme-website`. Note `kb-agent-shared` appears for the **root-agent only** — it is
+the sole direct writer; the others read it (org base `read`) and never need a grant.
 To add a repo to a fine-grained token later, edit its repo list in place — the token value is unchanged.
 
 ## 6. Wire the token on <VPS_HOST> (per the agent's Unix user)

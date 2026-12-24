@@ -66,7 +66,7 @@ If you are shopping for a self-hosted agent you will also find
 [OpenClaw](https://github.com/openclaw/openclaw) and
 [Hermes Agent](https://github.com/NousResearch/hermes-agent). Both are good, and both are a
 **different kind of thing** — it is worth knowing which question you are answering.
-*(Described as of July 2026; check their repos for current state.)*
+*(Checked against their repos in December 2026. Both move fast: look there for the current state.)*
 
 **They are runtimes; this is a blueprint.** OpenClaw and Hermes ship a program you install: a
 gateway daemon, a skill/plugin system, their own memory subsystem, routing across many model
@@ -76,17 +76,17 @@ in Git.
 
 | Design driver | OpenClaw / Hermes Agent | Claude Fleet Codex |
 |---|---|---|
-| **Where memory lives** | On your box, inside the runtime's own workspace and stores (Hermes also keeps Markdown context files) | A Git repo of Markdown per agent; the box holds no canonical state |
+| **Where memory lives** | On your box, in the runtime's own folders: Markdown memory files plus a local search or session database. OpenClaw recommends backing its workspace up to a private Git repo | A Git repo of Markdown per agent is the canonical copy, not a backup; the box holds no canonical state |
 | **Model & runtime choice** | Model-agnostic by design — many providers, local models | Claude Code only — the price paid for the reachability below |
-| **How you reach it** | A built-in gateway bridging messaging channels (WhatsApp, Telegram, Slack, Discord, …) | No gateway: Claude Code Remote Control (web / mobile / desktop) |
-| **Attack surface** | An always-on service taking inbound DMs; both address it (sender pairing, sandboxing) | No extra always-on service to patch; privilege split across Unix users, root-owned wrapper |
-| **Shape** | One personal assistant, many channels | A small fleet: one privileged agent, unprivileged lanes, a shared governance repo |
-| **What you install** | A one-command installer | A Markdown procedure you read, and templates you own |
+| **How you reach it** | A built-in gateway bridging messaging channels (WhatsApp, Telegram, Slack, Discord, …), plus their own web, desktop and mobile apps | No gateway: Claude Code Remote Control (web / mobile / desktop) |
+| **Attack surface** | An always-on gateway that can take inbound DMs; both pair unknown senders by default on most chat channels, and offer sandboxing or isolated backends you turn on | No extra always-on service to patch; privilege split across Unix users, root-owned wrapper |
+| **Shape** | A personal assistant that can grow into several agents, by default under one OS user | A small fleet: one privileged agent, unprivileged lanes, a Unix user each, a shared governance repo |
+| **What you install** | A one-command installer or a desktop app | A Markdown procedure you read, and templates you own |
 
-**So pick accordingly.** Want a capable personal assistant reachable from WhatsApp or Telegram, on
-any model, with the least setup? Use OpenClaw or Hermes. Want a small fleet whose identity, memory
-and rules you read, diff and review in Git, with a deliberately minimal surface, and you are happy on
-Claude Code? That is this.
+**So pick accordingly.** Want a capable assistant, or several, reachable from WhatsApp or Telegram, on
+any model, with the least setup? Use OpenClaw or Hermes. Want each agent on its own Unix user, Git as the
+canonical home of identity, memory and rules, no messaging gateway to run, and you are happy on Claude
+Code? That is this.
 
 **And the ideas compose.** Brains in Git, a shared governance repo every agent reads, one explicit
 provisioning boundary, a nightly memory mirror, a drift check, a dead-man's switch: none of that is

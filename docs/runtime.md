@@ -39,7 +39,7 @@ no agent can rewrite what another agent executes, and it's installed only by the
 [provisioning step](config-model.md) — never by the auto-sync.
 
 ```
-claude-topic list                 # all topics: key, service state, sessionId, display name
+claude-topic list                 # all topics: name, service state, sessionId, key
 claude-topic urls                 # every topic's Remote Control URL (test them by hand)
 claude-topic new "<Name>"         # register + start under systemd, key derived from the name
 claude-topic new <key> "<Name>"   # the same with a key you choose
@@ -74,7 +74,9 @@ A few verbs carry costs worth knowing before you run them:
   `--remote-control` name, or a `/rename` from outside, changes only the local name), so the wrapper
   changes and commits the registry row, writes the new title into the conversation, then forks: same
   history, new sessionId, **new link**, and a question pending in the session is lost. A stopped topic
-  is refused. A rename made in the app also sticks, and `list --json` reports it as `app_name`.
+  is refused. **A rename made in the Claude app is the cheaper way**: same link, no
+  restart. The next `list`, `restart`, `stop`, `rotate` or `fork` copies that name into the registry
+  and commits it (0.16.0); `list --json` only reads, and reports it as `app_name`.
 - **`remove` does not keep the conversation.** The transcript stays on disk only until Claude Code's
   own cleanup deletes it (idle past `cleanupPeriodDays`, default 30). **`archive`** copies it first to
   `~/.config/agent/archive/<date>-<key>-<sid8>/`, which nothing cleans; restoring is by hand

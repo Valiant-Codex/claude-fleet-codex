@@ -87,8 +87,9 @@ proved useful in the reference deployment, not because it seemed like a good ide
   (`routines/<name>.md` in its brain). **Requires the root-owned `claude-routine` CLI** from
   `templates/infra`; skip the skill in a fleet without it. The agent writes definitions and reads runs;
   only root approves, enables, runs and deletes — see [`runtime.md`](runtime.md#routines).
-- **`work-tracking`** — the plan and state of any piece of work that spans sessions live in one work file
-  in the agent's own brain (`work/`), one row per deliverable per place, each with a "done when"
+- **`work-tracking`** — work with more than 5 things to deliver, or with 2 or more still open at the end of the
+  day or done while the owner is away, keeps its plan and state in one work file in the agent's own brain
+  (`work/`), one row per deliverable per place, each with a "done when"
   someone else can observe. A fresh agent that did not do the work checks the plan before the owner
   approves it and every row against the pushed state before the agent may say "finished"; only the
   owner drops or narrows a row. It exists because, measured in the reference deployment, agents

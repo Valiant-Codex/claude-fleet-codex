@@ -113,4 +113,33 @@ reset; touch "$t/restart_fails"
 expect "failed fork exits non-zero"          "1"          "$(run rename "$key" 'New Name')"
 expect "  …and names the command that finishes it" "1"    "$(grep -c "fork $key" "$t/err")"
 
+# --- a rename made in the app reaches the registry (2026-12-23) -----------------------------------
+app() { printf '{"sessionId":"%s","bridgeSessionId":"session_OLD","name":"%s","nameSource":"%s"}' "$A" "$1" "$2" > "$home/.claude/sessions/$cp.json"; }
+reset; app 'Nome App (Test)' user
+expect "status shows the app's name"         "1"          "$(run status "$key" >/dev/null; grep -c 'display:.*Nome App (Test)' "$t/out")"
+expect "  …without writing the registry"     "Old Name"   "$(reg)"
+expect "list accepted"                       "0"          "$(run list)"
+expect "  …shows the app's name"             "1"          "$(grep -c 'Nome App (Test)' "$t/out")"
+expect "  …the name first, the key last"    "1"          "$(grep -cE "^Nome App \(Test\) +active .* $key\$" "$t/out")"
+expect "  …copies it into the registry"      "Nome App (Test)" "$(reg)"
+expect "  …commits it"                       "[topic] rename $key" "$(git -C "$repo" log -1 --format=%s)"
+expect "  …restarts nothing"                 ""           "$(calls)"
+run list >/dev/null
+expect "  …and a second list commits nothing" "2"         "$(git -C "$repo" rev-list --count HEAD)"
+for src in derived auto; do
+  reset; app 'ops-50' "$src"; run list >/dev/null
+  expect "a $src name is not copied"         "Old Name"   "$(reg)"
+done
+for bad in '-flag' 'A\tB' 'A\nB' '  '; do
+  reset; app "${bad//\\/\\}" user; run list >/dev/null
+  expect "app name $(printf %q "$bad") is not copied" "Old Name" "$(reg)"
+done
+for verb in fork restart stop rotate; do
+  reset; app 'Nome App (Test)' user; run "$verb" "$key" >/dev/null
+  expect "$verb keeps the app's name"        "Nome App (Test)" "$(reg)"
+done
+reset; app 'Nome App (Test)' user
+expect "rename back to the registry's name is not a no-op" "0" "$(run rename "$key" 'Old Name')"
+expect "  …it forks"                         "stop,restart" "$(calls)"
+
 exit "$fail"

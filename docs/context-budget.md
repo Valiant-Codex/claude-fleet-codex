@@ -3,11 +3,14 @@
 
 Every session starts with a fixed cost, paid before the agent does anything. This page says what is
 in it, how to measure it yourself, and — the part that surprises people — **where the weight actually
-is**, which is almost certainly not where you would trim first.
+is**, which is often not where you would trim first.
 
-All numbers below are measured on the reference deployment (Claude Code 2.1.224), not estimated.
+All numbers below are measured on the reference deployment, not estimated. Each table names its date and
+Claude Code version: the harness changes, so measure yours.
 
 ## What a session actually loads
+
+Three agents, Claude Code 2.1.224, first published 2026-08-16:
 
 | Layer | root agent | cos agent | dev agent |
 |---|---:|---:|---:|
@@ -17,10 +20,23 @@ All numbers below are measured on the reference deployment (Claude Code 2.1.224)
 | `CLAUDE.md` + auto-memory index | 4,188 | 6,041 | 4,041 |
 | **Total** | **38,174** | **30,797** | **30,486** |
 
-Read that table before rewriting a single line of your `CLAUDE.md`.
+The root agent again on 2026-12-24, Claude Code 2.1.358, by the method below:
 
-**Your own content is ~11–20% of the budget.** The contract, the memory index, the skills — everything
-you author and agonize over — is the smallest slice. Trimming prose is optimizing the wrong layer. On
+| Layer | tokens | share |
+|---|---:|---:|
+| Harness base (system prompt, built-in tools, output style) | 23,774 | 38% |
+| MCP tool listings (693 tools, three connected servers) | 17,038 | 27% |
+| Own content (`CLAUDE.md`, its `@` imports, auto-memory index) | 16,934 | 27% |
+| Skill + slash-command listings | 4,446 | 7% |
+| **Total** | **62,192** | |
+
+The two disagree on one point, and that is the lesson. In the first, own content was the small slice. Five
+months later that agent's always-on prose had grown about fourfold (a second agent's scope folded in, an
+imported file of standing decisions, a longer index) and weighed as much as all its MCP servers. **Measure
+before you trim, and measure again later.**
+
+**In the first measurement, own content was ~11–20% of the budget.** The contract, the memory index, the skills — everything
+you author and agonize over — was the smallest slice, and trimming prose was optimizing the wrong layer. On
 this deployment, an aggressive edit of every agent contract would have recovered maybe 1,000 tokens
 out of 38,000, while two configuration changes recovered 15,000.
 
@@ -28,10 +44,10 @@ out of 38,000, while two configuration changes recovered 15,000.
 
 **Tool schemas are deferred** — the model fetches them with `ToolSearch` when it needs them, which is
 why a 546-tool server does not cost hundreds of thousands of tokens. **Tool names are not deferred.**
-Every configured server's full tool list sits in the always-on context at roughly **16 tokens per
-tool**, paid on every session, whether or not that server is touched.
+Every configured server's full tool list sits in the always-on context at roughly **16 to 25 tokens per
+tool** (16 on 2.1.224; 25 on 2.1.358, server instructions included), paid on every session, whether or not that server is touched.
 
-On the reference deployment one server — an infrastructure-management MCP with ~546 tools — cost
+On the reference deployment, in the first measurement, one server — an infrastructure-management MCP with ~546 tools — cost
 **8,824 tokens, 23% of the root agent's entire session**, on every single session including the ones
 that never went near it.
 
@@ -98,6 +114,7 @@ for l in sys.stdin:
 m                                                        # everything
 m --mcp-config '{"mcpServers":{}}' --strict-mcp-config    # minus MCP  → the MCP layer is the difference
 m --mcp-config '{"mcpServers":{}}' --strict-mcp-config --disable-slash-commands   # minus skills too
+# the last one again from an empty directory: minus CLAUDE.md and the memory index → the harness base
 ```
 
 Three traps that will give you wrong numbers:
@@ -112,7 +129,7 @@ Three traps that will give you wrong numbers:
 
 ## The one number that is not a budget
 
-Everything above is about *where the tokens go*, and the answer is "mostly not your content". There is
+Everything above is about *where the tokens go*, and the answer changes as a fleet grows. There is
 one exception, and it is a cliff rather than a budget: the runtime loads only the first **200 lines or
 25 KB of `MEMORY.md`**, and drops the rest silently. Past that line a memory exists, is mirrored into
 Git, and never reaches a session.

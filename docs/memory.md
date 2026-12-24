@@ -1,5 +1,5 @@
 <!-- title: Memory — two tiers, a deterministic mirror, and a human-gated audit -->
-# Memory & Dreaming
+# Memory
 
 Durable memory is a **two-tier** model: the runtime's own memory is a fast working cache, and Git is
 canonical. A nightly job makes the working tier durable; a periodic human pass curates it. Nothing
@@ -12,7 +12,10 @@ scheduled ever touches identity or capabilities.
   does **not** travel with the brain across a re-provision or a framework switch.
 - **Canonical tier — the Git brain.** `memory/distilled-memory.md` (compact, high-signal) +
   `memory/auto/` (a machine-mirror of the working tier) —
-  reviewed, portable, and inspectable/editable in GitHub. When the two disagree, Git wins.
+  reviewed, portable, and inspectable/editable in GitHub.
+
+When the two disagree, neither tier wins by default: check the live system, which decides which one is
+wrong, and correct it at its source (`policies/memory-policy.md`).
 
 High-signal facts are **distilled from the working tier into the canonical tier**, so the durable brain
 — not a runtime cache — is the source of truth.
@@ -35,7 +38,7 @@ Worse, a budget is read as a target: that fleet over-trimmed its curated memory 
 times by a session dutifully making a number go down. Report the total as a trend; assert the cliff.
 
 **Growth is managed by two rules, not a threshold.** Most of the index's growth is episodic — a
-work in progress, a review round. Work that spans sessions does not belong there at all: it gets a work
+work in progress, a review round. Work above a handful of deliverables, or left open overnight, does not belong there at all: it gets a work
 file in the brain's `work/`, checked by a separate verifier (the [`work-tracking`](skills.md) skill), and
 a handoff goes through the handoff channel ([`multi-agent-governance.md`](multi-agent-governance.md)).
 What is left is short-lived facts, so an episodic memory is written with the condition that
