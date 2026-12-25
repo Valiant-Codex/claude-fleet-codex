@@ -40,8 +40,10 @@ Not for routine, reversible, easily-tested work: an advisor costs tokens and wal
 
 ### Choosing the model
 
-The sub-agent tool takes `model: sonnet | opus | haiku | fable` — the current version of each, not a
-chosen one. For an exact version, run the advisor as a separate CLI session with read-only tools:
+The sub-agent tool takes `model: sonnet | opus | haiku | fable`, not a version. Your own family's alias
+runs on your session's version (`opus` from an Opus session is the same model as you); another family's
+gives the version your Claude Code build knows. For an exact version, run the advisor as a separate CLI
+session with read-only tools:
 
 ```
 claude -p --model <exact-model-id> --permission-mode default \

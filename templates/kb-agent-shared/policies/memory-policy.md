@@ -116,7 +116,11 @@ it is not loaded. Most of its growth is episodic: a work in progress, a review r
 
 ## The index lists topics, not memories (2026-11-08)
 
-`MEMORY.md` keeps every memory that applies across products or contexts (behavioural rules, closed
+**The index is recall, not a rule.** Since Claude Code 2.1.348 `MEMORY.md` is no longer presented as
+instructions to follow exactly. A rule that must always hold goes in the agent's `CLAUDE.md`, or in a file it
+imports; the memory stays as the record of why.
+
+`MEMORY.md` keeps every memory that applies across products or contexts (preferences and lessons, closed
 questions, essential facts), traps triggered by an action (no one goes looking before running a
 command), and one pointer per topic folder. Only memories specific to one product or context go into a
 topic folder: `memory/<topic>/` with an `index.md` listing its memories in the same format; one level

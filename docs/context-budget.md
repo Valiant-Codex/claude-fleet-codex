@@ -6,7 +6,7 @@ in it, how to measure it yourself, and — the part that surprises people — **
 is**, which is often not where you would trim first.
 
 All numbers below are measured on the reference deployment, not estimated. Each table names its date and
-Claude Code version: the harness changes, so measure yours.
+Claude Code version (the model was not recorded): the harness changes, so measure yours.
 
 ## What a session actually loads
 
@@ -124,19 +124,30 @@ Three traps that will give you wrong numbers:
 2. **Take the "before" before you change anything.** An obvious point that is easy to get wrong when
    the edit and the measurement are minutes apart — a full prompt-cache hit will happily report a
    delta of exactly zero and look like proof.
-3. **Model choice barely matters.** A cheap model measures the same context as an expensive one
-   (verified within 1.5% here), so measure with the cheap one.
+3. **Measure with a model of the same generation as the one you run, and write its name next to the
+   number.** Claude Code sends a shorter system prompt to newer models, and models from Opus 4.7 on count
+   roughly 30% more tokens for the same text than earlier ones.
 
 ## The one number that is not a budget
 
 Everything above is about *where the tokens go*, and the answer changes as a fleet grows. There is
 one exception, and it is a cliff rather than a budget: the runtime loads only the first **200 lines or
-25 KB of `MEMORY.md`**, and drops the rest silently. Past that line a memory exists, is mirrored into
+25 KB of `MEMORY.md`**, and drops the rest. Past that line a memory exists, is mirrored into
 Git, and never reaches a session.
 
 Do not turn that into a total context budget over `CLAUDE.md` + imports + index. The reference
 deployment tried, moved the number three times in three days as it stung, and retired it — see
 [`memory.md`](memory.md) for the accounting and what replaced it.
+
+## When a long session compacts
+
+The whole conversation is sent again with every request, mostly at the cache-read price, so where a
+long-lived topic compacts matters too. On models with a native 1M window (the Fable models, Opus 4.7 and
+later, Sonnet 5 and later, Haiku 5.5) Claude Code compacts near 400K tokens by default. Builds before
+2.1.334 still wait for about 1M, and so does a conversation resumed when already past 400K, until it
+compacts. The vendor recommends the default; `/autocompact` shows the window in use. What must survive a
+compaction belongs in the brain, not in the conversation. (Vendor's model-configuration page, read
+2026-12-24.)
 
 ## Where MCP configuration actually lives
 

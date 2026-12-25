@@ -18,13 +18,13 @@ Where the agent and the owner, **together**, review and refine that agent's brai
 
 ## When to use
 
-the owner triggers it (there is no autonomous trigger) when he wants a periodic tune-up of a specific agent — e.g. after a stretch of work, or when something feels off. Run it **for one agent at a time**, as that agent (or, for another agent, via the ops agent's `fleet-brain-change`).
+the owner triggers it (there is no autonomous trigger) when he wants a periodic tune-up of a specific agent — e.g. after a stretch of work, after a change of main model, or when something feels off. Run it **for one agent at a time**, as that agent (or, for another agent, via the ops agent's `fleet-brain-change`).
 
 ## What it reviews (five passes)
 
 1. **Skills** — what's missing (a procedure done repeatedly but not codified?), what's stale (steps changed?), what's obsolete (retire?). Pull candidates from `memory/auto/` (the mirrored working tier) and what actually happened since the last audit. **A trap recorded only in memory belongs in the skill that loads when the work happens**: move it there. **And read a fleet-common skill beside the agent-specific file it was extracted from**: extraction leaves a debt, and when one is several times the size of the other, the small one is stale by default.
 2. **Identity** (the `Who you are` section of `CLAUDE.md`) — is the voice/principles still accurate and useful? Small refinements only; big identity changes are rare and deliberate.
-3. **Contract** (scope, boundaries, gates — the rest of `CLAUDE.md`) — is the scope still right? Has the agent's lane shifted? Are the human-confirm gates still the correct set? Is anything in there that a capable model would do anyway, and could be cut?
+3. **Contract** (scope, boundaries, gates — the rest of `CLAUDE.md`) — is the scope still right? Has the agent's lane shifted? Are the human-confirm gates still the correct set? Is anything in there that a capable model would do anyway, and could be cut? **After a change of main model, and at every audit, run the vendor's prompt audit first**: the bundled `claude-api` skill with `prompt-audit` and the brain's path, as that agent. It only reports; check each proposal against the closed questions in `distilled-memory.md` before showing it.
 4. **Memory** — **This is the only pass that refreshes the curated tier**: mirroring is automatic, distilling is not, so a skipped audit is how that tier silently falls months behind.
 
    **Every audit reviews the whole runtime store, not only the index size:** classify every memory
@@ -72,7 +72,7 @@ the owner triggers it (there is no autonomous trigger) when he wants a periodic 
      is `@`-imported into every session; it grew 2.4× in fifteen days by carrying reasoning twice.
      (c) **Sort standing memories into topic folders** (2026-11-08,
      `policies/memory-policy.md`, "The index lists topics, not memories"): the index keeps cross-product memories,
-     behavioural rules, closed questions, traps triggered by an action, and one pointer per
+     preferences and lessons, closed questions, traps triggered by an action, and one pointer per
      `memory/<topic>/index.md`. Move each new top-level memory specific to one product or context into
      its folder and list it in that `index.md`; a trap a script can enforce becomes a check in the
      script, then retires. Leave alone what a live session is working on. `memory-mirror` fails on a memory listed

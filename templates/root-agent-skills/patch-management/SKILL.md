@@ -88,7 +88,9 @@ unreferenced, and those are dormant data, not garbage. Deleting a volume is a hu
 - **What unattended-upgrades never touches**: anything from a third-party apt repo (its allowed origins
   are the distribution's by default), and per-user installers. Claude Code installs per user, so each
   agent updates its own copy, one at a time; a running topic keeps the build it started with until it
-  is restarted (`readlink /proc/<pid>/exe` says which).
+  is restarted (`readlink /proc/<pid>/exe` says which). The update is done only when the topics run it:
+  restart them one at a time, never one waiting on a question. A resumed topic keeps the model it was
+  saved on, so check it in the app.
 - **After any reboot**, run `claude-topic urls` as each agent and open them; a topic that answers
   "session can't be found" needs `claude-topic fork <key>` (history kept), not a restart.
 

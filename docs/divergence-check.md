@@ -63,7 +63,7 @@ Per agent brain:
   when you want a new assertion: **derive the expectation from a source that already exists**, never
   from a list a human keeps current.
 - **Auto-memory index read limit** — the runtime loads only the first 200 lines or 25 KB of
-  `MEMORY.md` at session start and silently drops the rest, so a memory past that point is already
+  `MEMORY.md` at session start and drops the rest, so a memory past that point is already
   invisible to recall. That is the one always-on number with a loss attached, and the only one
   asserted: drift on breach, an `[info]` line past 80%. The constants are the vendor's, pinned in the
   script to the docs page and date they were read from. The full always-on total (`CLAUDE.md` +

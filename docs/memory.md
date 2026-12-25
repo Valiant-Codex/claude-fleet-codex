@@ -24,7 +24,10 @@ High-signal facts are **distilled from the working tier into the canonical tier*
 
 Everything above is about *what* is stored. This is the constraint on *how much*, and it is the
 runtime's, not yours: Claude Code loads only the first **200 lines or 25 KB of `MEMORY.md`** at
-session start and silently drops the rest. A memory past that point still exists on disk and is still
+session start and drops the rest. Current builds warn at start-up (2.1.354 or later) and return an error to
+the session that writes the index over the limit. Follow the policy, not the reminder: retire closed
+memories, never shorten other lines to make room. The index is also recall, not a rule: since 2.1.348 it is
+no longer presented as instructions to follow exactly, so a rule that must hold goes in `CLAUDE.md`. A memory past that point still exists on disk and is still
 mirrored into Git — but nothing puts it in front of a fresh session. That is the one always-on number
 with a real loss attached, so it is the one the [divergence check](divergence-check.md) asserts.
 

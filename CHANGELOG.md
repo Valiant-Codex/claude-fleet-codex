@@ -8,6 +8,30 @@ milestone.
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-12-25 — Opus 5.6: builds, models and the memory index
+
+### Added
+
+- `docs/runtime.md`: which build, model and effort a resumed topic runs on, and how to move it.
+- `docs/context-budget.md`: when a long session compacts.
+- `agent-audit`: the vendor's prompt audit at every audit and after a change of main model.
+
+### Changed
+
+- **The memory index is recall, not a rule** (`memory-policy.md`, `docs/memory.md`, `agent-audit`): since Claude Code
+  2.1.348 it is no longer presented as instructions to follow exactly. A rule that must hold goes in `CLAUDE.md`.
+- `templates/infra/bin/claude-routine`: a new routine starts from `claude-sonnet-5-6`.
+- `patch-management`: a Claude Code update is done only when the topics run it.
+
+### Fixed
+
+- `advisor-review` said a sub-agent alias always gives the current model; your own family's alias gives your session's version.
+- `decision-loop` quoted a vendor sentence no longer on the page.
+- `docs/context-budget.md` said any model measures the same context; it holds only within a model generation.
+- `docs/memory.md`, `docs/context-budget.md` and `docs/divergence-check.md` called the index limit silent; current builds warn.
+- `docs/runtime.md`: `SessionStart` also fires for `fork`.
+- The brain template's `deploy/README.md` says `keep-coding-instructions` has no effect on newer models.
+
 ## [0.16.3] — 2026-12-24 — Two wrong instructions in `manage-agents`
 
 ### Fixed
@@ -2132,6 +2156,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.17.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.17.0
 [0.16.3]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.3
 [0.16.2]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.2
 [0.16.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.1

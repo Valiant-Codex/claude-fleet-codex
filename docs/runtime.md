@@ -113,7 +113,8 @@ Two mechanisms close it, and they are deliberately independent:
 
 - **A `SessionStart` hook** (`claude-topic-session-hook`, root-owned, registered in each brain's
   `deploy/claude-settings.json`) writes the state at the instant the runtime creates an id.
-  `SessionStart` fires for `startup|resume|clear|compact` — exactly the set that mints ids.
+  `SessionStart` fires for `startup|resume|clear|compact|fork`, every way the runtime mints an id. Register
+  the hook without a matcher, as the template does, so a source added later is not missed.
 - **`claude-topic run`** — the unattended path systemd re-enters on every restart — derives the
   live branch from disk and adopts it when the stored pointer is stale.
 
@@ -200,6 +201,21 @@ observed once, after a crash reboot on 2.1.224, and is the reason the boot rotat
 local can detect it (see the standing rule above). **After a reboot, open the apps.** A topic that
 answers "session can't be found" gets `fork`. Anything that must survive anything belongs in the
 brain repo or in memory, not in a conversation — the [memory model](memory.md) already asks that.
+
+## Build, model and effort of a long-lived topic
+
+A topic is resumed, not started, so three things do not follow a settings change by themselves:
+
+- **Build.** A running topic keeps the Claude Code build it started with until it restarts
+  (`readlink /proc/<pid>/exe` says which). New models state a minimum: Opus 5.6 and Sonnet 5.6 ask for
+  2.1.354 or later.
+- **Model.** `claude --resume` keeps the model the conversation was saved on, so a new default reaches new
+  conversations, not existing topics. Switch an existing topic from the app's model control; `/model <name>`
+  also writes the default into the live settings file, which then differs from the versioned copy.
+- **Effort.** Levels are calibrated per model, and a level saved for one model does not carry to the next.
+  Start from the default (`medium` on Opus 5.6) and raise it for the sessions that need it.
+
+(Vendor's model-configuration page, read 2026-12-24.)
 
 ## Multi-device access = Remote Control
 

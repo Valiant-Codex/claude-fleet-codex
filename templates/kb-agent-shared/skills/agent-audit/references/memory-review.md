@@ -13,7 +13,7 @@ timestamp: 2026-12-22T00:00:00Z
 
 Loaded from `agent-audit` pass 4. The shape it keeps is in
 `policies/memory-policy.md` ("The index lists topics, not memories"): `MEMORY.md` keeps cross-product memories,
-behavioural rules, closed questions and action-triggered traps, plus one pointer per topic folder;
+preferences and lessons, closed questions and action-triggered traps, plus one pointer per topic folder;
 only memories specific to one product or context live in `memory/<topic>/` with an `index.md`.
 
 **Who can run what.** An agent reviewing its own store, unprivileged, can do §1-4 and the

@@ -1041,7 +1041,7 @@ tags:
 status: draft
 timestamp: {ts}
 schedule: "*-*-* 20:30:00 UTC"
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 tools: []
 mcp_tools: []
 max_turns: 20
