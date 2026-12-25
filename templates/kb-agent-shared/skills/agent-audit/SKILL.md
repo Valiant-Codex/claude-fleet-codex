@@ -57,7 +57,7 @@ the owner triggers it (there is no autonomous trigger) when he wants a periodic 
 
    - **Retire what is dead, shorten what is already recorded, sort the rest into topics — the growth steps (2026-09-06, 2026-11-08).**
      The index has a hard read limit set by the runtime (200 lines or 25 KB of `MEMORY.md`; everything
-     past it is silently dropped — on 2026-11-08 a 25,321-byte, 24,947-character index loaded whole, so
+     past it is not loaded, and builds from 2.1.354 warn at start-up — on 2026-11-08 a 25,321-byte, 24,947-character index loaded whole, so
      the 25 KB is likely characters or KiB; the checker's 25,000 bytes fires early, which is safe) and `agentic-divergence-check` reports the index size on every run and
      warns past 80%. This step, not a threshold, is what keeps it under: (a) **retire dead episodic index
      lines** — a handoff that landed, a WIP whose work shipped, a QA round long closed. Retiring means

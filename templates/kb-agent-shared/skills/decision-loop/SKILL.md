@@ -116,7 +116,8 @@ Keep this list tight. Step 4 runs on every invocation, so a loop that fires on t
    The window matters because of the escape hatch: the best outcomes in this fleet have repeatedly
    come from the owner using *Other* to propose something that was in nobody's option set.
    Recommending is not deciding — he still sees the alternatives, and the one you did not think of.
-   **Put the content inside the question** (the `preview` field): while the dialog is open, on the phone
+   **Put the content inside the question string**, not only in `preview`, which some clients do not show. A text
+   to approve that is too long for it closes the turn in plain text, with no dialog after it: while the dialog is open, on the phone
    or the web, the text written earlier in the turn is often not on his screen, and a confirmation of
    content he cannot see is not a confirmation. Name things by title, never by id, and prefer a short
    list to a table.

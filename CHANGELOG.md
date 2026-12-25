@@ -8,6 +8,13 @@ milestone.
 
 ## [Unreleased]
 
+## [0.17.1] — 2026-12-25 — Findings of the first prompt audit
+
+### Fixed
+
+- `decision-loop`: content to approve goes in the question itself, not only in `preview`, which some clients do not show.
+- `agent-audit` still called the index limit silent; builds from 2.1.354 warn at start-up.
+
 ## [0.17.0] — 2026-12-25 — Opus 5.6: builds, models and the memory index
 
 ### Added
@@ -2156,6 +2163,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.17.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.17.1
 [0.17.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.17.0
 [0.16.3]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.3
 [0.16.2]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.2
