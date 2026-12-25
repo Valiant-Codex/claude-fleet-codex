@@ -46,7 +46,7 @@ only as that user, in the `fleet-brain-change` shape. One bucket per memory, wit
 
 | bucket | means |
 |---|---|
-| KEEP | stays as its own index line: a behavioural rule, a closed question a session might re-propose, a fact every session needs, anything that applies across products |
+| KEEP | stays as its own index line: a preference or lesson (a rule that must hold goes in `CLAUDE.md` too), a closed question a session might re-propose, a fact every session needs, anything that applies across products |
 | TRAP | stays as its own line: triggered by an action, where no one looks anything up first |
 | ACTIVE | a live session is using it, it changed in the last few days, or it carries a dated action: **do not touch**. A dated action is ACTIVE only until its date passes; then it is RETIRE or UPDATE under the closure rule (`policies/memory-policy.md`) |
 | FOLDER:&lt;topic&gt; | specific to one product or context, where ~4 or more share it; with fewer, it stays in the index |

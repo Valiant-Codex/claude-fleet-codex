@@ -8,6 +8,12 @@ milestone.
 
 ## [Unreleased]
 
+### Changed
+
+- `agent-audit`: approvals are one question per change, never one yes for a whole block.
+- `advisor-review`: a second round goes to a model no weaker than the author's.
+- `docs/memory.md` and `memory-review.md` still filed rules in the index; a rule that must hold goes in `CLAUDE.md`.
+
 ## [0.17.1] — 2026-12-25 — Findings of the first prompt audit
 
 ### Fixed

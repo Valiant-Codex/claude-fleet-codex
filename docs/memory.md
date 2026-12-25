@@ -47,7 +47,7 @@ a handoff goes through the handoff channel ([`multi-agent-governance.md`](multi-
 What is left is short-lived facts, so an episodic memory is written with the condition that
 retires it, and **the session that closes the work retires it in the same step**: the file moves into
 the store's `archive/` and its index line goes. Moving is required, because the nightly mirror fails on
-any memory listed in no index. Second, **the index lists topics, not memories**: rules, closed
+any memory listed in no index. Second, **the index lists topics, not memories**: lessons, closed
 questions and action-triggered traps keep their own line, while memories specific to one product or
 context live in a topic folder (`memory/<topic>/index.md`, one level only) that has one pointer line.
 The [`agent-audit`](skills.md) memory pass sorts what the runtime wrote at the top level into those

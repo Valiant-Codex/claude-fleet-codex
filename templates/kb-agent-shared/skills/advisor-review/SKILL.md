@@ -54,8 +54,8 @@ claude -p --model <exact-model-id> --permission-mode default \
 Ask it to state its model id in the first line; the answer is the only proof of which model reviewed.
 A CLI advisor has no web fetch unless you allow it, so a vendor-docs question stays "could not verify"
 there — check it yourself. Different models find different things: on 2026-09-13 three models over
-three rounds each found residue the others had missed, so when a second round is worth running, run
-it on a model that has not seen the artefact yet.
+three rounds each found residue the others had missed, so when a second round is worth running, prefer
+a model that has not seen the artefact yet and is no weaker than the author's.
 
 ### The second round, when a plan will be executed
 
