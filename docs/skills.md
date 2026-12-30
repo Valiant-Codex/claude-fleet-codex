@@ -53,7 +53,7 @@ holds the body. There is no archive directory: a parallel tree is a second place
 
 Skills every agent needs live **once** in `kb-agent-shared/skills/<name>/` and are symlinked into each
 agent (`ln -s ../shared/skills/<name> skills/<name>`): one canonical copy, propagated by the sync timer,
-discovered through the whole-dir symlink. Eight ship with the framework — each one kept because it
+discovered through the whole-dir symlink. Nine ship with the framework — each one kept because it
 proved useful in the reference deployment, not because it seemed like a good idea:
 
 - **`skillify`** — the executable companion to `policies/skills-policy.md`: how to author, update, and
@@ -95,6 +95,9 @@ proved useful in the reference deployment, not because it seemed like a good ide
   owner drops or narrows a row. It exists because, measured in the reference deployment, agents
   declared long work done from their own picture of it and missed decided items that a check against
   the written decisions found in minutes. The daily divergence check reads `work/` too.
+- **`codex-review`** — a second reviewer from another vendor's model: Claude writes a plan, Codex reviews it over several rounds, Claude checks
+  every finding in the files, the owner follows it in the Codex app. Only when the owner asks. **Requires the `codex-review` command** and the Unix
+  user behind it; skip the skill in a fleet without them. Why, limits and set-up: [`second-model-review.md`](second-model-review.md).
 
 ## The guardrail
 

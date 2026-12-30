@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# codex-update — keep Codex current in /opt/codex. Run as root by codex-update.timer (daily, 05:30).
+# Off with: sudo systemctl disable --now codex-update.timer
+#
+# Canonical source: <ORG>/infra.
+#
+# Takes the newest stable release published at least 3 days ago, checks its SHA-256 against OpenAI's list and that it
+# starts. Only then /opt/codex/current points to it; the previous version stays for going back. A failure before
+# that leaves current as it was. After it, codex-remote is restarted if it is on, so that phone and computer get the new version too; if that
+# restart fails, the new version stays selected. Any failure exits non-zero, so agentic-monitor alerts. Writes only in /opt/codex.
+# Back to the previous version: timer off, then `sudo ln -sfn <version> /opt/codex/current` and restart codex-remote.
+set -uo pipefail
+ROOT="${CODEX_ROOT:-/opt/codex}"; MIN_DAYS=3
+GIT="${CODEX_GIT:-https://github.com/openai/codex}"
+API="${CODEX_API:-https://api.github.com/repos/openai/codex/releases/tags}"
+DL="${CODEX_DL:-https://github.com/openai/codex/releases/download}"
+PKG=codex-package-$(uname -m)-unknown-linux-musl.tar.gz   # x86_64 and aarch64 are published
+fail(){ echo "codex-update: FAILED — $1. Still on: $(readlink "$ROOT/current" 2>/dev/null || echo none)" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || [ -n "${CODEX_ROOT:-}" ] || fail "run as root"
+
+exec 9> "$ROOT/.lock" && flock -n 9 || fail "another update is running"
+tmp="$(mktemp -d "$ROOT/.new-XXXXXX")" || fail "cannot write in $ROOT"; trap 'rm -rf "$tmp"' EXIT; chmod 755 "$tmp"
+get(){ curl -fsSL --retry 2 --max-time 240 -o "$2" "$1"; }
+now="$(readlink "$ROOT/current" 2>/dev/null)"; now="${now:-0.0.0}"; new=""
+
+# Tags first, then the date of each newer one: the full list of releases is 40 MB a page and times out.
+tags="$(timeout 60 git ls-remote --tags "$GIT" 'rust-v*' | sed -nE 's#.*refs/tags/rust-v([0-9]+\.[0-9]+\.[0-9]+)$#\1#p' | sort -Vr)"
+[ -n "$tags" ] || fail "cannot read the list of versions"
+for v in $tags; do
+  [ "$(printf '%s\n' "$v" "$now" | sort -V | tail -1)" = "$now" ] && break
+  get "$API/rust-v$v" "$tmp/r.json" || fail "cannot read release $v"
+  ready="$(python3 -I -c 'import datetime as d, json, sys
+r = json.load(open(sys.argv[1])); at = d.datetime.fromisoformat(r["published_at"].replace("Z", "+00:00"))
+print("no" if r["prerelease"] or r["draft"] or d.datetime.now(d.timezone.utc) - at < d.timedelta(days=int(sys.argv[2])) else "yes")' "$tmp/r.json" "$MIN_DAYS")" \
+    || fail "release $v is not readable"
+  [ "$ready" = yes ] && { new="$v"; break; }
+done
+[ -n "$new" ] || { echo "codex-update: $now is current"; exit 0; }
+
+echo "codex-update: $now -> $new"
+get "$DL/rust-v$new/$PKG" "$tmp/$PKG" && get "$DL/rust-v$new/codex-package_SHA256SUMS" "$tmp/sums" || fail "cannot download $new"
+want="$(awk -v p="$PKG" '$2==p{print $1}' "$tmp/sums")"
+[[ "$want" =~ ^[0-9a-f]{64}$ ]] && [ "$(sha256sum "$tmp/$PKG" | cut -d' ' -f1)" = "$want" ] || fail "the checksum of $new does not match"
+mkdir "$tmp/v" && tar -xzf "$tmp/$PKG" -C "$tmp/v" --no-same-owner --no-same-permissions && chmod -R go-w,a+rX "$tmp/v" || fail "cannot unpack $new"
+as=(); [ "$(id -u)" = 0 ] && as=(runuser -u codex -- env HOME=/home/codex)
+(cd / && "${as[@]}" "$tmp/v/bin/codex" --version 2>/dev/null) | grep -qF "$new" || fail "$new does not start"
+rm -rf "${ROOT:?}/$new" && mv "$tmp/v" "$ROOT/$new" && ln -sfn "$new" "$ROOT/.current" && mv -T "$ROOT/.current" "$ROOT/current" || fail "cannot switch to $new"
+for d in "$ROOT"/[0-9]*.[0-9]*.[0-9]*; do case "$(basename "$d")" in "$new"|"$now") ;; *) rm -rf "$d" ;; esac; done
+echo "codex-update: now on $new"
+if systemctl is-active -q codex-remote.service; then systemctl restart codex-remote.service || fail "codex-remote did not restart"; fi

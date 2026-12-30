@@ -2,7 +2,7 @@
 # Claude Fleet Codex
 
 **Run your own fleet of persistent Claude Code agents on a VPS — with brains you can read, own, and
-move between machines.** Built for Claude Code and nothing else; the ideas travel, the files do not.
+move between machines.** The agents run on Claude Code and nothing else; the ideas travel, the files do not.
 Minimal attack surface. Reachable from web, mobile, and desktop.
 
 *By [Valiant Codex](https://github.com/Valiant-Codex) · created by Dario Valiant Casilli. MIT licensed.*
@@ -15,10 +15,10 @@ Minimal attack surface. Reachable from web, mobile, and desktop.
 > fleet-common skill, a change to the brain shape) plus **every safety or correctness fix**. Day-to-day
 > fleet-specific divergence is expected and is not a defect.
 
-> **About the skills that ship in `kb-agent-shared/skills/`.** Eight of them are included — `skillify`,
+> **About the skills that ship in `kb-agent-shared/skills/`.** Nine of them are included — `skillify`,
 > `agent-audit`, `advisor-review`, `decision-loop`, `knowledge-governance-workflow`,
-> `topic-management`, `agent-routine` (it drives the `claude-routine` CLI from `templates/infra`) and
-> `work-tracking`.
+> `topic-management`, `agent-routine` (it drives the `claude-routine` CLI from `templates/infra`),
+> `work-tracking` and `codex-review` (optional: it needs a ChatGPT account).
 > They are not a
 > starter pack of ideas: each one was written for, and repeatedly used by, the fleet in
 > [`docs/reference-architecture.md`](docs/reference-architecture.md) — the deployment this framework was
@@ -59,6 +59,7 @@ These were the design drivers — if you share them, this repo is for you:
 | **Talk to agents from anywhere** | Claude Code Remote Control surfaces each session on web/mobile/desktop — the reason this happy path is Claude Code. |
 | **Minimal attack surface** | One privileged agent, unprivileged others; no extra always-on gateway; a root-owned wrapper no agent can rewrite. |
 | **Recover / migrate in minutes** | Restore the secrets, clone, `install-host-services` once, `provision-agent` per agent. Nothing important lives only on the box. See [`docs/config-model.md`](docs/config-model.md). |
+| **Catch a bad plan before it is built** | Optional: OpenAI's Codex reviews Claude's plan as an unprivileged user on the same box, and you follow the exchange from your phone. See [`docs/second-model-review.md`](docs/second-model-review.md). |
 | **Fail loud, cheaply** | A host-level dead-man's-switch heartbeats an external service; silence is the alarm. See [`docs/monitoring.md`](docs/monitoring.md). |
 
 ## How this compares to OpenClaw and Hermes Agent
@@ -117,8 +118,8 @@ draws the line.
 ```
 
 - **Host layer** (`templates/infra`) — everything that needs root: the `claude-topic` session
-  supervisor, the `kb-sync` git auto-refresh, the `agentic-monitor` dead-man's-switch, and the optional
-  `claude-routine` scheduler for owner-approved headless runs. Installed once.
+  supervisor, the `kb-sync` git auto-refresh, the `agentic-monitor` dead-man's-switch, the optional
+  `claude-routine` scheduler for owner-approved headless runs, and the optional Codex reviewer. Installed once.
 - **Agents** — one Unix user each; one privileged **root-agent** (has sudo, owns the host), plus any
   number of unprivileged agents in their own lanes. One agent can be enough.
 - **Brains** (`templates/kb-agent-template`) — one Git repo per agent, plus a shared governance repo

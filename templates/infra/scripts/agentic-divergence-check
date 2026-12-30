@@ -815,7 +815,7 @@ PY
   elif [ ! -f "$liveset" ]; then
     drift "$n: ~/.claude/settings.json is MISSING though deploy/claude-settings.json exists (provisioning never applied it)"
   elif ! cmp -s "$dep" "$liveset"; then
-    drift "$n: ~/.claude/settings.json differs from deploy/claude-settings.json — re-run provision-agent (permission allowlist is stale)"
+    drift "$n: ~/.claude/settings.json differs from deploy/claude-settings.json — compare the two before choosing: if the live one is right, update deploy/ in git; if git is right, re-run provision-agent, which overwrites the live one and keeps no copy"
   fi
   # (settings.local.json is deliberately NOT checked: per-machine, auto-accumulated, git-ignored.)
   # The SessionStart hook. It is the only thing that keeps topics.state fresh BETWEEN wrapper

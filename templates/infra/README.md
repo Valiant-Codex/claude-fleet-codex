@@ -21,9 +21,10 @@ the Claude Fleet Codex docs (`secrets.md`)).
 | `scripts/install-host-services` | Installs **and enables** the host timers above, and derives `installed.manifest` from what it installs. Run once per box. |
 | `scripts/provision-agent` | Tier-3: brings one agent fully up from git + its restored secret (incl. roster registration + its memory-mirror timer). The single bring-up / recovery path. |
 | `scripts/kb-sync`, `scripts/agentic-monitor`, `scripts/agentic-divergence-check`, `scripts/memory-mirror` | The scripts the timers run. |
+| `scripts/codex-review`, `scripts/codex-update`, `scripts/codex/`, `systemd/codex-{remote,update}.*` | **Optional.** OpenAI's Codex as the second reviewer of plans, run as the unprivileged Unix user `codex`: the command the agents call, the daily updater, Codex's instructions, configuration and sudo rule. Installed only where that user exists, and turned on by the owner. Set-up and risks: the Claude Fleet Codex docs (`second-model-review.md`). |
 | `scripts/failopen-lint` | Mechanical fail-open lint for the shell scripts here: flags `\|\| true`, `2>/dev/null` feeding a result and loops over a variable unless a nearby comment says why empty is clean. `python3 scripts/failopen-lint <script>`; it reports, it does not gate. |
 | `fleet-agents` | The fleet roster — single source of truth for which agents the host scripts cover; maintained by `provision-agent`. |
-| `tests/*.test.sh` | Fixture tests: `memory-mirror` (reachability and count across topic folders and `archive/`; the secret scan, the scanned private copy and the one-run lock), `claude-topic-session-hook` (the `/clear` case), `claude-topic` (`new`/`key-for` name-derived keys and `list --json` `app_name`, `rename`, `archive`, the leftover-process report of `stop`/`remove`, the network wait, and `list --json` reading the transcripts once), `claude-routine` (definition validation, approve/exec/judging, units, and the 2026-11-26 security-pass cases), `agentic-monitor` (what it pings and when), `agentic-divergence-check` (the daily report's one-message-per-new-finding rule and the work-file pass), `kb-sync` (a hung pull) and `install-host-services` (step 0 stops on any uncommitted file it installs). Each failing case is shown to fire. Run with `bash tests/<name>.test.sh`; exit 0 = all pass. Needs `git`, `jq`, `python3-yaml` and `systemd-analyze`; no root. |
+| `tests/*.test.sh` | Fixture tests: `memory-mirror` (reachability and count across topic folders and `archive/`; the secret scan, the scanned private copy and the one-run lock), `claude-topic-session-hook` (the `/clear` case), `claude-topic` (`new`/`key-for` name-derived keys and `list --json` `app_name`, `rename`, `archive`, the leftover-process report of `stop`/`remove`, the network wait, and `list --json` reading the transcripts once), `claude-routine` (definition validation, approve/exec/judging, units, and the 2026-11-26 security-pass cases), `agentic-monitor` (what it pings and when), `agentic-divergence-check` (the daily report's one-message-per-new-finding rule and the work-file pass), `kb-sync` (a hung pull), `codex-review` (what is sent, and that no answer never reads as one) and `codex-update` (which version it takes, and what leaves the current one in place), and `install-host-services` (step 0 stops on any uncommitted file it installs). Each failing case is shown to fire. Run with `bash tests/<name>.test.sh`; exit 0 = all pass. Needs `git`, `jq`, `python3-yaml` and `systemd-analyze`; no root. |
 
 ## Bring-up order (on a fresh box)
 
@@ -44,7 +45,8 @@ Both scripts self-elevate (`sudo`) as needed.
 
 `<ORG>` — your GitHub org, passed to `provision-agent` as an environment variable for cloning.
 Agents and their repos are discovered on disk at runtime (`~/github/<org>/kb-agent-<role>-<name>`),
-so the scripts themselves need no editing; the literal `<ORG>` strings are in comments only.
+so the scripts themselves need no editing; the literal `<ORG>` strings are in comments only. The one exception is
+`scripts/codex/AGENTS.md`, Codex's instructions: fill in `<ORG>` and `<OWNER>` there if you use it.
 
 ## Why root-owned wrapper + explicit provisioning
 

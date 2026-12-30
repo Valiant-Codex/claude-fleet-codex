@@ -1,0 +1,22 @@
+# Codex as the user codex, always on: the owner's phone and computer open their chats on it, and codex-review speaks to it.
+# It runs the version in /opt/codex; codex-update restarts it when that changes, which stops a chat at work then.
+# The owner turns it on, once Codex is signed in: sudo systemctl enable --now codex-remote. Off: sudo systemctl disable --now codex-remote.
+# Off, the phone cannot connect and codex-review has no answer; the desktop app still works, on a server it starts over SSH.
+# Canonical source: <ORG>/infra.
+[Unit]
+Description=Codex, shared by the owner's devices and codex-review
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=codex
+WorkingDirectory=/home/codex
+# The server the desktop app starts when it finds none holds the same socket and does not serve the phone: it gives way.
+ExecStartPre=-/usr/bin/pkill -u codex -f "app-server .*--listen unix://"
+ExecStartPre=/bin/sleep 2
+ExecStart=/opt/codex/current/bin/codex app-server --remote-control --listen unix://
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

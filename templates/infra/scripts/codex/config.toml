@@ -1,0 +1,6 @@
+# Codex as the user codex. install-host-services copies it once to /home/codex/.codex/config.toml; from then on the Codex app writes there too.
+# Full access: the limit is the Unix user, which has no sudo and no access to the other agents' homes. Commit, push and network are needed to
+# save a review; a read-only mode was tried in the reference deployment and removed, because it stopped Codex from fetching the repos.
+default_permissions = ":danger-full-access"
+approval_policy = "never"
+check_for_update_on_startup = false

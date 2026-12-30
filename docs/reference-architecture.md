@@ -16,7 +16,7 @@ Tolkien's smiths, delvers and keepers — a small, memorable convention, not a r
 |---|---|---|---|
 | **Durin** | root-agent | `sudo` — owns the host | Infra/ops: users, packages, Docker & Dokploy, Cloudflare zone (Tunnel + Access), backups, provisioning new agents, and the `agentic-monitor` heartbeat. The only privileged principal. **Since 2026-08-22 it also owns the application layer** — website, web apps, n8n — building and deploying through an unprivileged `builder` Unix user, never as itself. |
 | **Galadriel** | cos-agent | none | Chief of Staff: research, business reasoning, orchestration, content, intel briefings — **and** finance, fiscal compliance, the legal entity and the unified agenda, folded back in 2026-08-03. Broad tools, no root. |
-| **Celebrimbor** | dev-agent | none (own deploy token) | **Dormant since 2026-08-22.** Ran build/deploy for the marketing website and n8n workflows with its own scoped deploy rights. The seam that ended it was Cloudflare, touched by both it and the root-agent: every deploy needing a DNS record or an Access policy became a human relay. |
+| **Celebrimbor** | dev-agent | none (own deploy token) | **Dormant since 2026-08-22.** Ran build/deploy for the marketing website and n8n workflows with its own scoped deploy rights. The seam that ended it was Cloudflare, touched by both it and the root-agent: every deploy needing a DNS record or an Access policy became a human relay. **Since 2026-12-30 its Unix user and bot host Codex**, the second reviewer ([`second-model-review.md`](second-model-review.md)), which is not an agent with a brain. |
 | **Elrond** | cfo-agent | none | **Dormant since 2026-08-03.** Ran finance & admin as a separate agent for five weeks; the split cost more coordination than the separation bought, so the scope went back to Galadriel. |
 
 **Splitting an agent out is reversible, and retiring one is not deleting it.** Elrond's brain repo is
@@ -77,12 +77,14 @@ The private side keeps decision records; the load-bearing ones are baked into th
 
 - **GitHub + OKF-structured Markdown as the canonical agent brain** — durable, reviewable, movable
   between machines.
-- **Claude Code on the VPS as the only runtime** — chosen specifically for Remote Control's
+- **Claude Code on the VPS as the only runtime for agents** — chosen specifically for Remote Control's
   multi-device reach; no extra gateway. The brain files are the harness's own; the shape is what would
   carry elsewhere.
 - **`shared` as a sibling clone, not a submodule** — always-latest governance, no pinning overhead.
 - **Provisioning as the portability + security boundary** — the three-tier model.
 - **A single host-level dead-man's-switch** for observability — reuse, not a monitoring stack.
+- **Another vendor's model as reviewer, never as author** (2026-12-29): Codex reviews plans when the owner asks. It has full access inside
+  an unprivileged user; a read-only mode was tried and removed the next day.
 
 ## What this shows
 

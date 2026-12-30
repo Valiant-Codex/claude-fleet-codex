@@ -8,7 +8,8 @@ The other — that the *brain content* moves unchanged to another agent framewor
 
 ## Axis 1 — what does and does not port across harnesses
 
-**This framework runs on Claude Code and nothing else.** That was always true of the wiring; it is now
+**This framework's agents run on Claude Code and nothing else.** (The optional Codex reviewer is a command an agent calls, not an agent with a
+brain: [`second-model-review.md`](second-model-review.md).) That was always true of the wiring; it is now
 true of the brain content too. What the brains contain is written for this harness:
 
 | Piece of a brain | Why it is Claude Code's, not generic Markdown |

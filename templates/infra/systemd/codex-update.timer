@@ -1,0 +1,12 @@
+# It downloads and installs a program every day on its own: the owner turns it on, install-host-services does not.
+# On: sudo systemctl enable --now codex-update.timer. Off: sudo systemctl disable --now codex-update.timer
+# Canonical source: <ORG>/infra.
+[Unit]
+Description=Daily Codex update
+
+[Timer]
+OnCalendar=*-*-* 05:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

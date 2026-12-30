@@ -10,7 +10,7 @@ tags:
 - lean
 - fleet
 status: active
-timestamp: 2026-12-22T00:00:00Z
+timestamp: 2026-12-30T00:00:00Z
 ---
 # Knowledge Governance Workflow — OKF Hygiene
 
@@ -52,7 +52,7 @@ Every Markdown document must include a parseable YAML frontmatter block with at 
 | `template` | a blank skeleton in `templates/`. |
 | `reference` | stable background material (`owner-profile.md`, context docs) **and a skill's own `references/*.md`** — only the `SKILL.md` itself is `skill`. |
 | `directory-readme` | the README that indexes a directory. Every one of them. |
-| `working-doc` | scratch reasoning in `staging/`, until it closes and becomes a decision. |
+| `working-doc` | scratch reasoning in `staging/`, until it closes and becomes a decision; and the plans, reviews, answers and positions of a round with Codex (names and extra fields: the `codex-review` skill). |
 | `routine` | a scheduled routine definition at `routines/<name>.md` in an agent's brain repo, run by `claude-routine` (see the `agent-routine` skill). |
 | `work` | a work file in an agent's brain repo, `work/<date>-<slug>.md` or `work/archive/`, and its verifier reports in `work/reports/` (see the `work-tracking` skill). It carries `state: open\|closed` instead of `status`. |
 
@@ -122,6 +122,9 @@ so a "what came after" sweep misses the one that re-bases the fact. Write the li
 figure nearly put a superseded number on the live site; reading either field would have caught it. A
 brief from another agent saying supersession was already checked is data, not a verified fact. A record's
 title states what was true when it was written and is never corrected: it is not proof.
+
+**A decision amended more than once says at its top what holds today**: one or two lines under the title, naming the sections or
+addenda that count. Add it when you amend such a record, never as a campaign over old ones.
 
 ## Validation
 

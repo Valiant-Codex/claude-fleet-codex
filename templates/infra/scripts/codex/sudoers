@@ -1,0 +1,5 @@
+# Who, besides the agent with sudo, may talk to Codex. Installed as /etc/sudoers.d/codex-review. As shipped it allows nobody.
+# For an unprivileged agent: copy the line below, without the "#" and with its Unix user. It may ask, list the chats and read them, the owner's
+# own included; it may not start a review in a repo. Codex has full access whoever calls it, so an agent that reads email or the web can
+# reach what Codex reaches: read docs/second-model-review.md before you add one.
+#<agent> ALL=(codex) NOPASSWD: /usr/local/bin/codex-review ask, /usr/local/bin/codex-review ask *, /usr/local/bin/codex-review chats, /usr/local/bin/codex-review read *

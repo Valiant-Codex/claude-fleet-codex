@@ -142,7 +142,7 @@ cd ~/github/<ORG>/infra
 sudo ./scripts/install-host-services      # installs + ENABLES kb-sync, agentic-monitor and the daily divergence check
 ```
 
-Everything the installer ships is enabled — nothing is left opt-in ("enable it later" is a step that
+Everything the installer ships is enabled, the optional Codex reviewer apart ("enable it later" is a step that
 does not happen). The per-agent **memory-mirror** timers are the one gated exception: they commit and
 push unattended, so `provision-agent` enables each agent's own with an explicit disclosure (step 5),
 and `--enable-writers` exists for re-installing an existing fleet in one go.
@@ -153,6 +153,9 @@ is expected.
 It also installs the root-owned `claude-routine` CLI, which schedules nothing: a routine runs only once
 root approves and enables it, and only for an agent whose `deploy/claude-settings.json` has an empty
 `allow` list — the template's is not ([`docs/runtime.md`](docs/runtime.md#routines)).
+
+It skips the optional Codex reviewer unless a Unix user `codex` exists. Leave that for later, and only if the owner wants it:
+[`docs/second-model-review.md`](docs/second-model-review.md).
 
 ## 5. Provision yourself onto the box
 

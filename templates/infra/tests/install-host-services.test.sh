@@ -23,6 +23,8 @@ while read -r f; do mkdir -p "$c/$(dirname "$f")"; echo x > "$c/$f"; done < "$t/
 echo x > "$c/README.md"
 git -C "$c" add -A; git -C "$c" commit -qm init; git -C "$c" remote add origin "$t/origin.git"; git -C "$c" push -qu origin main 2>/dev/null
 
+# getent answers for the `codex` user: 1 = not on this host, whatever the real one has
+PATH="$PATH:/usr/sbin"; user=1; getent(){ [ "$user" = 0 ]; }
 step0(){ ( set -euo pipefail; HERE="$c"; source "$t/step0" ) > "$t/out" 2>&1; echo $?; }
 expect "a clean, pushed clone passes" "0" "$(step0)"
 echo edited > "$c/README.md"
@@ -34,5 +36,11 @@ while read -r f; do
   expect "an uncommitted $f stops it" "1 1" "$(step0) $(grep -c 'uncommitted or untracked changes' "$t/out")"
   git -C "$c" checkout -q -- "$f"
 done < "$t/sources"
+
+# The sudo rule of the optional Codex reviewer: checked only where the `codex` user exists, and before anything is installed.
+expect "a broken sudo rule does not matter without the codex user" "0" "$(step0)"
+user=0; expect "with the codex user it stops everything" "1 1" "$(step0) $(grep -c 'sudoers does not parse' "$t/out")"
+cp "$here/scripts/codex/sudoers" "$c/scripts/codex/sudoers"; git -C "$c" commit -qam sudoers; git -C "$c" push -q 2>/dev/null
+expect "the rule as shipped passes" "0" "$(step0)"
 
 exit $fail

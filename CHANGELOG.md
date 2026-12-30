@@ -8,8 +8,23 @@ milestone.
 
 ## [Unreleased]
 
+## [0.18.0] — 2026-12-30 — A second reviewer from another model
+
+### Added
+
+- `docs/second-model-review.md`: OpenAI's Codex as an optional second reviewer of Claude's plans. Why, the evidence and its limits, what you accept, set-up, removal.
+- `codex-review` skill: the rounds, the file names, when to stop.
+- `templates/infra`: `codex-review` (the command), `codex-update` (daily update after checksum and a test start), `codex-remote.service`, Codex's instructions,
+  configuration and sudo rule, with tests. Installed only where a Unix user `codex` exists; the owner turns them on.
+
+### Fixed
+
+- `advisor-review`: the command for an advisor on an exact model did not start, because the prompt came after `--allowedTools`.
+- `agentic-divergence-check`: when the live settings differ from git, the message says to compare first; re-running `provision-agent` overwrites the live file.
+
 ### Changed
 
+- `knowledge-governance-workflow`: `working-doc` covers the files of a review round; a decision amended more than once says at its top what holds today.
 - `agent-audit`: approvals are one question per change, never one yes for a whole block.
 - `advisor-review`: a second round goes to a model no weaker than the author's.
 - `docs/memory.md` and `memory-review.md` still filed rules in the index; a rule that must hold goes in `CLAUDE.md`.
@@ -2169,6 +2184,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.18.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.18.0
 [0.17.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.17.1
 [0.17.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.17.0
 [0.16.3]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.16.3

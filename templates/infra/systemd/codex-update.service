@@ -1,0 +1,12 @@
+# Keeps Codex current in /opt/codex: newest stable release at least 3 days old, checksum, and it must start.
+# A failure before the switch leaves the version in use as it was. Any failure leaves the unit failed, so agentic-monitor alerts.
+# Canonical source: <ORG>/infra, scripts/codex-update.
+[Unit]
+Description=Update Codex (the plan reviewer) after checking it
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=1800
+ExecStart=/usr/local/bin/codex-update

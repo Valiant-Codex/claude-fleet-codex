@@ -91,6 +91,11 @@ if [ -f "$ROSTER_DST" ] && [ -f "$HERE/fleet-agents" ]; then
          Installing it would silently remove them from kb-sync and agentic-monitor."
   fi
 fi
+
+# 0d) Only with the optional Codex reviewer: its sudo rule must parse. A broken file in /etc/sudoers.d can stop sudo itself.
+if getent passwd codex >/dev/null; then
+  visudo -cqf "$HERE/scripts/codex/sudoers" || guard_fail "scripts/codex/sudoers does not parse"
+fi
 echo "  [ok] preconditions: worktree clean, pushed, roster keeps every live agent"
 
 # Every install goes through this helper, which also writes the manifest row — so the manifest is a
@@ -181,6 +186,31 @@ inst 0644 systemd/memory-mirror@.service /etc/systemd/system/memory-mirror@.serv
 inst 0644 systemd/memory-mirror@.timer   /etc/systemd/system/memory-mirror@.timer
 echo "  [ok] memory-mirror"
 
+# Codex, the optional second reviewer of plans (docs/second-model-review.md in the Claude Fleet Codex repo). Installed only where the
+# unprivileged Unix user `codex` exists: creating that user is how you choose it. Nothing is switched on here, because codex-update installs a
+# third party's program every day on its own and codex-remote needs Codex signed in: the owner turns both on, with the commands printed below.
+if getent passwd codex >/dev/null; then
+  inst 0755 scripts/codex-review         /usr/local/bin/codex-review
+  inst 0755 scripts/codex-update         /usr/local/bin/codex-update
+  install -d -m0700 -o codex -g codex /home/codex/.codex /home/codex/github
+  inst 0644 scripts/codex/AGENTS.md      /home/codex/.codex/AGENTS.md
+  # Seeded once and outside the manifest, like agentic-monitor.env: the Codex app writes its own settings in this file. In the user's home, not
+  # in /etc/codex, which would give every Codex user on the box full access.
+  [ -e /home/codex/.codex/config.toml ] || install -m0600 -o codex -g codex "$HERE/scripts/codex/config.toml" /home/codex/.codex/config.toml
+  inst 0440 scripts/codex/sudoers        /etc/sudoers.d/codex-review
+  inst 0644 systemd/codex-update.service /etc/systemd/system/codex-update.service
+  inst 0644 systemd/codex-update.timer   /etc/systemd/system/codex-update.timer
+  inst 0644 systemd/codex-remote.service /etc/systemd/system/codex-remote.service
+  install -d -m0755 -o root -g root /opt/codex
+  ln -sfn /opt/codex/current/bin/codex /usr/local/bin/codex   # the desktop app looks for `codex` over SSH
+  echo "  [ok] codex-review + codex-update + codex-remote"
+  systemctl is-enabled -q codex-remote.service 2>/dev/null || echo "  [info] Codex is installed but off. In order: sudo codex-update
+         sudo -iu codex codex login --device-auth
+         sudo systemctl enable --now codex-remote.service codex-update.timer"
+else
+  echo "  [skip] codex-review: no \`codex\` user on this host (optional)"
+fi
+
 # The installer and provision-agent, LAST and via an atomic rename.
 #
 # Until 2026-08-23 these two were the only root-installed code that installed nothing of themselves
@@ -210,7 +240,7 @@ echo "  [ok] installed manifest (derived from the installs above)"
 
 systemctl daemon-reload
 
-# --- Enable everything this installer ships. Nothing is left opt-in.
+# --- Enable everything this installer ships, the optional Codex units above apart. Nothing else is left opt-in.
 # The previous version installed agentic-divergence-check and memory-mirror DISABLED and printed a
 # reminder for a human to enable them. That produced two real defects:
 #   * agentic-divergence-check itself asserts that its own timer is enabled, so the installer and

@@ -46,10 +46,12 @@ gives the version your Claude Code build knows. For an exact version, run the ad
 session with read-only tools:
 
 ```
-claude -p --model <exact-model-id> --permission-mode default \
+claude -p "$(cat brief.md)" --model <exact-model-id> --permission-mode default \
   --allowedTools "Read,Grep,Glob,Bash(git log:*),Bash(git show:*),Bash(grep:*),Bash(sed:*),Bash(diff:*),Bash(comm:*),Bash(ls:*),Bash(cat:*)" \
-  "$(cat brief.md)" > report.md
+  > report.md 2> err.txt < /dev/null
 ```
+
+The prompt comes first: after `--allowedTools` it is read as a tool name and nothing starts.
 
 Ask it to state its model id in the first line; the answer is the only proof of which model reviewed.
 A CLI advisor has no web fetch unless you allow it, so a vendor-docs question stays "could not verify"

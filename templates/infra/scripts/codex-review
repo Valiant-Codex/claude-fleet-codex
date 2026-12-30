@@ -1,0 +1,222 @@
+#!/usr/bin/python3 -I
+"""codex-review — talk to Codex, which runs as the unprivileged Unix user codex, in chats the owner sees in the Codex app.
+  codex-review <repo> [<chat id>] < request.md   Codex works in that repo: commits and pushes its review.
+  codex-review ask [<chat id>] < message.md      A question: Codex answers and changes no file.
+  codex-review chats                             The latest chats, the owner's own included.
+  codex-review read <chat id or title>           What was said in one chat.
+Codex always has full access as the user codex: that user is the limit, and changing no file is an instruction. scripts/codex/sudoers says who
+else may run the last three. The first line of a new message is the chat's title.
+The answer goes to stdout; the chat id (to continue it), its title, model and effort go to stderr.
+Exit 3 means there is no answer (error, timeout, empty): never read it as an approval.
+It speaks to codex-remote.service. How Codex works: scripts/codex/AGENTS.md. Canonical source: <ORG>/infra."""
+import base64, glob, json, os, pwd, re, signal, socket, struct, sys, time
+
+MODEL, EFFORT = "gpt-6.3-astra", "medium"  # Your choice. Fixed here: the server's default follows what is picked in the app.
+TEST = os.environ.get("CODEX_REVIEW_SOCK")
+HOME = os.path.expanduser("~") if TEST else "/home/codex"
+SOCK = TEST or f"{HOME}/.codex/app-server-control/app-server-control.sock"
+LIMIT = float(os.environ.get("CODEX_LIMIT", 1800)) if TEST else 1800.0
+ID = re.compile(r"[0-9a-f][0-9a-f-]*\Z")
+
+
+class NoAnswer(Exception):
+    pass
+
+
+def usage():
+    sys.exit(print(__doc__, file=sys.stderr) or 2)
+
+
+class Server:
+    """JSON-RPC over a WebSocket on the server's Unix socket."""
+
+    def __init__(self):
+        self.end, self.buf, self.n = time.monotonic() + LIMIT, b"", 0
+        self.s = socket.socket(socket.AF_UNIX)
+        self.s.settimeout(20)
+        self.s.connect(os.path.realpath(SOCK))
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall(("GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        while b"\r\n\r\n" not in self.buf:
+            self.more()
+        head, self.buf = self.buf.split(b"\r\n\r\n", 1)
+        if b" 101 " not in head.split(b"\r\n")[0]:
+            raise NoAnswer("the Codex server refused the connection")
+        self.call("initialize", clientInfo={"name": "codex-review", "title": "codex-review", "version": "1"},
+                  capabilities={"experimentalApi": True})
+        self.send({"method": "initialized"})
+
+    def more(self):
+        left = self.end - time.monotonic()
+        if left <= 0:
+            raise NoAnswer(f"no answer within {LIMIT:.0f} seconds")
+        self.s.settimeout(left)
+        try:
+            d = self.s.recv(65536)
+        except TimeoutError:
+            raise NoAnswer(f"no answer within {LIMIT:.0f} seconds")
+        if not d:
+            raise NoAnswer("the Codex server closed the connection")
+        self.buf += d
+
+    def take(self, n):
+        while len(self.buf) < n:
+            self.more()
+        d, self.buf = self.buf[:n], self.buf[n:]
+        return d
+
+    def send(self, msg, op=1):
+        d = msg if isinstance(msg, bytes) else json.dumps(msg).encode()
+        n, mask = len(d), os.urandom(4)
+        size = bytes([128 | n]) if n < 126 else b"\xfe" + struct.pack(">H", n) if n < 65536 else b"\xff" + struct.pack(">Q", n)
+        self.s.sendall(bytes([128 | op]) + size + mask + bytes(c ^ mask[i % 4] for i, c in enumerate(d)))
+
+    def recv(self):
+        d = b""
+        while True:
+            a, n = self.take(2)
+            n &= 127
+            if n > 125:
+                n = struct.unpack(">H", self.take(2))[0] if n == 126 else struct.unpack(">Q", self.take(8))[0]
+            part = self.take(n)
+            if a & 15 == 9:
+                self.send(part, 10)
+            elif a & 15 == 8:
+                raise NoAnswer("the Codex server closed the connection")
+            elif a & 15 != 10:
+                d += part
+                if a & 128:
+                    return json.loads(d)
+
+    def call(self, method, **params):
+        self.n += 1
+        self.send({"id": self.n, "method": method, "params": params})
+        while True:
+            m = self.recv()
+            if m.get("id") == self.n and "method" not in m:
+                if "error" in m:
+                    raise NoAnswer(f"{method}: {m['error'].get('message')}")
+                return m["result"]
+
+
+def chats(srv, limit):
+    return srv.call("thread/list", limit=limit, sortKey="updated_at")["data"]
+
+
+def show(t):
+    when = time.strftime("%d/%m %H:%M", time.localtime(t["updatedAt"]))
+    return f"{t['id']}  {when}  {t.get('name') or (t.get('preview') or '')[:60]!r}"
+
+
+def read(srv, which):
+    if ID.match(which):
+        t = srv.call("thread/read", threadId=which)["thread"]
+    else:
+        found = [t for t in chats(srv, 100) if which.lower() in (t.get("name") or "").lower()]
+        found = [t for t in found if t["name"].lower() == which.lower()] or found
+        if len(found) != 1:
+            print("\n".join(["codex-review: more than one chat with that title, use the id:"] + [show(t) for t in found])
+                  if found else "codex-review: no chat with that title; see: codex-review chats", file=sys.stderr)
+            return 2
+        t = found[0]
+    print("#", show(t))
+    cursor = None
+    while True:
+        page = srv.call("thread/turns/list", threadId=t["id"], limit=20, itemsView="full", sortDirection="asc", cursor=cursor)
+        for turn in page["data"]:
+            for i in turn["items"]:
+                if i["type"] == "userMessage":
+                    text = "\n".join(c.get("text") or f"[{c['type']}]" for c in i["content"])
+                    who = re.match(r"From (\S+) \(Claude\), not from the owner\.\n+", text)
+                    print(f"\n## {who.group(1) if who else 'Owner'}\n\n{text[who.end():] if who else text}")
+                elif i["type"] == "agentMessage" and i.get("phase") != "commentary":
+                    print(f"\n## Codex\n\n{i['text']}")
+            if turn["status"] != "completed":
+                print(f"\n[{turn['status']}]")
+        cursor = page.get("nextCursor")
+        if not cursor:
+            return 0
+
+
+def talk(srv, repo, where, chat, text, who):
+    """One message, one answer. repo None: a question about any of them."""
+    perms = ":danger-full-access"
+    if chat:
+        t = srv.call("thread/resume", threadId=chat, excludeTurns=True, permissions=perms)["thread"]  # else a chat saved under a profile since removed does not open
+        if t["status"]["type"] == "active":  # the message would join the running turn
+            raise NoAnswer("Codex is still working in that chat")
+        title = t.get("name") or ""
+    else:
+        title = f"{who} · {repo or 'question'} · {text.splitlines()[0].lstrip('# ').strip()[:70]}"
+        t = srv.call("thread/start", cwd=where, permissions=perms, model=MODEL)["thread"]
+        srv.call("thread/name/set", threadId=t["id"], name=title)
+    print(f"conversation: {t['id']}\nchat: {title}\nmodel: {MODEL}, effort {EFFORT}", file=sys.stderr, flush=True)
+    turn = srv.call("turn/start", threadId=t["id"], model=MODEL, effort=EFFORT, permissions=perms, approvalPolicy="never",
+                    input=[{"type": "text", "text": f"From {who} (Claude), not from the owner.\n\n{text}"}])["turn"]["id"]
+    answer = ""
+    try:
+        while True:
+            m = srv.recv()
+            p = m.get("params") or {}
+            if p.get("threadId") != t["id"]:
+                continue
+            if m["method"] == "item/completed" and p.get("turnId") == turn and p["item"]["type"] == "agentMessage" and p["item"].get("phase") != "commentary":
+                answer = p["item"]["text"]
+            elif m["method"] == "turn/completed" and p["turn"]["id"] == turn:
+                if p["turn"]["status"] != "completed":
+                    raise NoAnswer(f"{p['turn']['status']}: {(p['turn'].get('error') or {}).get('message', '')}")
+                if not answer.strip():
+                    raise NoAnswer("empty answer")
+                return answer
+    except (NoAnswer, KeyboardInterrupt):  # out of time or stopped: Codex stops too
+        srv.end = time.monotonic() + 5
+        try:
+            srv.call("turn/interrupt", threadId=t["id"], turnId=turn)
+        except (NoAnswer, OSError):
+            pass
+        raise
+
+
+def main(a):
+    mode = a[0] if a else ""
+    if mode == "chats":
+        ok = len(a) == 1
+    elif mode == "read":
+        ok = len(a) == 2 and a[1].strip() and not a[1].startswith("-")
+    else:
+        ok = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", mode) and len(a) <= 2 and (len(a) == 1 or ID.match(a[1]))
+    if not ok:
+        usage()
+    if not TEST and pwd.getpwuid(os.getuid()).pw_name != "codex":
+        os.execv("/usr/bin/sudo", ["sudo", "-n", "-u", "codex", "-H", "/usr/local/bin/codex-review", *a])
+    where = f"{HOME}/github"
+    if mode not in ("chats", "read", "ask"):
+        clones = glob.glob(f"{HOME}/github/*/{mode}/")
+        if len(clones) != 1:
+            print(f"codex-review: Codex has {len(clones) or 'no'} clone{'s' if clones else ''} of {mode} in ~/github/<org>/", file=sys.stderr)
+            return 2
+        where = clones[0].rstrip("/")
+
+    def stop(*_):
+        raise KeyboardInterrupt
+    for s in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, stop)
+    try:
+        if mode == "chats":
+            print("\n".join(show(t) for t in chats(Server(), 20)))
+            return 0
+        if mode == "read":
+            return read(Server(), a[1])
+        text = sys.stdin.read().strip()
+        if not text:
+            raise NoAnswer("the message is empty")
+        who = os.environ.get("SUDO_USER", "claude").capitalize()
+        print(talk(Server(), None if mode == "ask" else mode, where, a[1] if len(a) == 2 else None, text, who))
+        return 0
+    except (NoAnswer, OSError, KeyboardInterrupt) as e:
+        print(f"codex-review: NO ANSWER. {e or 'stopped'}", file=sys.stderr)
+        return 3
+
+
+sys.exit(main(sys.argv[1:]))
