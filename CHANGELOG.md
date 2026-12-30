@@ -8,6 +8,10 @@ milestone.
 
 ## [Unreleased]
 
+### Fixed
+
+- `docs/second-model-review.md`: says that the public version of the Codex pieces was tested but never installed from zero.
+
 ## [0.18.0] — 2026-12-30 — A second reviewer from another model
 
 ### Added

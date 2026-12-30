@@ -40,7 +40,8 @@ independent. Then they discuss, and the owner gets both.
 | `codex-update` (daily) | Installs the newest stable Codex release that is at least 3 days old, after its checksum and a test start. If either fails, the version in use stays. If the server does not restart on the new one, the new one stays selected and the previous is kept: the way back is in the script's header. Every failure is a failed unit. |
 
 It is built from Codex's own app server. The command speaks its protocol directly, and part of that protocol is marked experimental: an update can break it.
-Then the command answers `NO ANSWER`, not a false approval. Written and used with Codex 0.180.0.
+Then the command answers `NO ANSWER`, not a false approval. The reference deployment uses it with Codex 0.180.0.
+This version, with generic names, passes its tests but has not been installed from zero on a new box: expect to adjust something, and report it.
 
 ## What you accept by adding it
 
