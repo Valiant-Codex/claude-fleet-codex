@@ -1,7 +1,7 @@
 # Codex as the user codex, always on: the owner's phone and computer open their chats on it, and codex-review speaks to it.
 # It runs the version in /opt/codex; codex-update restarts it when that changes, which stops a chat at work then.
 # The owner turns it on, once Codex is signed in: sudo systemctl enable --now codex-remote. Off: sudo systemctl disable --now codex-remote.
-# Off, the phone cannot connect and codex-review has no answer; the desktop app still works, on a server it starts over SSH.
+# Off, phone and computer cannot connect and codex-review has no answer; only a desktop app linked over SSH still works, on a server it starts itself.
 # Canonical source: <ORG>/infra.
 [Unit]
 Description=Codex, shared by the owner's devices and codex-review

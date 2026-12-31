@@ -8,6 +8,10 @@ milestone.
 
 ## [Unreleased]
 
+### Changed
+
+- `docs/second-model-review.md`, `codex-remote.service` (comment): a computer pairs with the Codex server like a phone; SSH is the fallback, with its trap described.
+
 ## [0.18.2] — 2026-12-31 — provision-agent: root stays out of the agent's home
 
 ### Security

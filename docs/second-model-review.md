@@ -66,7 +66,10 @@ unless you protect the branch.
    `sudo ./scripts/install-host-services`. It installs the pieces because the user exists, and turns none of them on.
 4. `sudo codex-update` fetches Codex. Then `sudo -iu codex codex login --device-auth`, and the owner completes the sign-in in a browser.
 5. `sudo systemctl enable --now codex-remote.service codex-update.timer`.
-6. Phone: `sudo -iu codex codex remote-control pair` prints a short-lived code for the app. Computer: the desktop app connects over SSH to the user `codex`.
+6. Phone and computer: `sudo -iu codex codex remote-control pair` prints a short-lived code for the app. On a computer: Settings, Connections, "Control other devices".
+   OpenAI documents this for hosts running its desktop app, not for a Linux server; it worked for us from a Mac on 2026-12-31. If that option is missing, the desktop app
+   can connect over SSH to the user `codex`. With Tailscale SSH in `check` mode, the app does not show the browser confirmation and hangs when it expires (12 hours by
+   default): run `ssh` in a terminal to confirm.
 7. Try it: `echo "Which repos can you read?" | codex-review ask`. The answer is printed and the chat appears in the app.
 
 Codex's login lives in `/home/codex/.codex`: it is a secret, and belongs in the encrypted backup with the others ([`secrets.md`](secrets.md)). The chats are in
