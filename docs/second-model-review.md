@@ -26,6 +26,8 @@ The procedure is the [`codex-review`](../templates/kb-agent-shared/skills/codex-
 - **It stops when no verified serious finding is open.** After three rounds with one still open, the owner decides.
 - **Each round is a file in git**, `v<NN>-<kind>-<author>.md`, on the plan's branch: who said what about which version stays readable afterwards.
 - **No answer is never an approval.** The command exits 3 on an error, a timeout or an empty reply.
+- **Finished chats leave the list.** When the owner calls the work closed, the agent marks its chat with ✓; after 7 days with no message it is archived, so the owner can
+  still look at it or reopen it. The mark in the title is the only register, and no timer runs: the check follows an answer. The owner's own chats are never touched; a fork of an agent's chat counts as the agent's.
 
 For a decision that is not about code, Claude writes its position first and Codex gets the question without it, so that the first two views are
 independent. Then they discuss, and the owner gets both.

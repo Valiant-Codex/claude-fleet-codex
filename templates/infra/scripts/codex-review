@@ -4,8 +4,10 @@
   codex-review ask [<chat id>] < message.md      A question: Codex answers and changes no file.
   codex-review chats                             The latest chats, the owner's own included.
   codex-review read <chat id or title>           What was said in one chat.
+  codex-review close <chat id>                   Its work is done: ✓ before the title, out of the app's list after 7 days with no message.
+  codex-review archive|unarchive <chat id>       Out of the list now, or back. These three only on chats a Claude opened.
 Codex always has full access as the user codex: that user is the limit, and changing no file is an instruction. scripts/codex/sudoers says who
-else may run the last three. The first line of a new message is the chat's title.
+else may run all but the first. The first line of a new message is the chat's title.
 The answer goes to stdout; the chat id (to continue it), its title, model and effort go to stderr.
 Exit 3 means there is no answer (error, timeout, empty): never read it as an approval.
 It speaks to codex-remote.service. How Codex works: scripts/codex/AGENTS.md. Canonical source: <ORG>/infra."""
@@ -17,6 +19,8 @@ HOME = os.path.expanduser("~") if TEST else "/home/codex"
 SOCK = TEST or f"{HOME}/.codex/app-server-control/app-server-control.sock"
 LIMIT = float(os.environ.get("CODEX_LIMIT", 1800)) if TEST else 1800.0
 ID = re.compile(r"[0-9a-f][0-9a-f-]*\Z")
+MARK, KEEP = "✓ ", 7 * 86400
+OURS = re.compile(r"From \S+ \(Claude\), not from the owner\.")  # how talk() begins a chat
 
 
 class NoAnswer(Exception):
@@ -30,8 +34,8 @@ def usage():
 class Server:
     """JSON-RPC over a WebSocket on the server's Unix socket."""
 
-    def __init__(self):
-        self.end, self.buf, self.n = time.monotonic() + LIMIT, b"", 0
+    def __init__(self, limit=LIMIT):
+        self.limit, self.end, self.buf, self.n = limit, time.monotonic() + limit, b"", 0
         self.s = socket.socket(socket.AF_UNIX)
         self.s.settimeout(20)
         self.s.connect(os.path.realpath(SOCK))
@@ -50,12 +54,12 @@ class Server:
     def more(self):
         left = self.end - time.monotonic()
         if left <= 0:
-            raise NoAnswer(f"no answer within {LIMIT:.0f} seconds")
+            raise NoAnswer(f"no answer within {self.limit:.0f} seconds")
         self.s.settimeout(left)
         try:
             d = self.s.recv(65536)
         except TimeoutError:
-            raise NoAnswer(f"no answer within {LIMIT:.0f} seconds")
+            raise NoAnswer(f"no answer within {self.limit:.0f} seconds")
         if not d:
             raise NoAnswer("the Codex server closed the connection")
         self.buf += d
@@ -139,14 +143,72 @@ def read(srv, which):
             return 0
 
 
+def ours(t):
+    return OURS.match(t.get("preview") or "")
+
+
+def archive(srv, mode, chat):
+    t = srv.call("thread/read", threadId=chat)["thread"]
+    name = t.get("name") or ""
+    if not ours(t):
+        print("codex-review: no Claude opened that chat. The owner archives their own in the app.", file=sys.stderr)
+        return 2
+    if t["status"]["type"] == "active":
+        raise NoAnswer("Codex is still working in that chat")
+    for step in ("archive", "unarchive") if mode == "close" else (mode,):  # out and back dates the chat now: the 7 days start here, not at its last message
+        try:
+            srv.call(f"thread/{step}", threadId=chat)
+        except NoAnswer as e:  # it was already there, as after a close stopped half way
+            if mode == "archive" or "rollout found" not in str(e):
+                raise
+    if mode != "archive":
+        srv.call("thread/name/set", threadId=chat, name=(MARK if mode == "close" else "") + name.removeprefix(MARK))
+    print(f"{mode}d:", show(t))
+    return 0
+
+
+def tidy():
+    """Archive the chats closed, and silent, for 7 days. No timer: it runs after each answer, for 15 seconds at most, and cannot change the outcome."""
+    try:
+        srv = Server(min(LIMIT, 15))
+        for t in srv.call("thread/list", limit=100, sortKey="updated_at", sortDirection="asc", searchTerm=MARK.strip())["data"]:
+            try:
+                if due(t) and due(srv.call("thread/read", threadId=t["id"])["thread"]):  # read again: someone may be writing in it by now
+                    srv.call("thread/archive", threadId=t["id"])
+            except NoAnswer as e:
+                print(f"codex-review: a closed chat was not archived: {e}", file=sys.stderr)
+    except (Exception, KeyboardInterrupt) as e:  # anything: the answer is already out
+        print(f"codex-review: closed chats not archived: {str(e) or 'stopped'}", file=sys.stderr)
+
+
+def due(t):
+    name = t.get("name") or ""
+    return name.startswith(MARK) and ours(t) and t["status"]["type"] != "active" and t["updatedAt"] < time.time() - KEEP
+
+
+def resume(srv, chat, perms):
+    def go():
+        return srv.call("thread/resume", threadId=chat, excludeTurns=True, permissions=perms)["thread"]  # else a chat saved under a profile since removed does not open
+    try:
+        return go()
+    except NoAnswer as e:
+        if "is archived" not in str(e) or not ours(srv.call("thread/read", threadId=chat)["thread"]):
+            raise
+    srv.call("thread/unarchive", threadId=chat)
+    return go()
+
+
 def talk(srv, repo, where, chat, text, who):
     """One message, one answer. repo None: a question about any of them."""
     perms = ":danger-full-access"
     if chat:
-        t = srv.call("thread/resume", threadId=chat, excludeTurns=True, permissions=perms)["thread"]  # else a chat saved under a profile since removed does not open
+        t = resume(srv, chat, perms)
         if t["status"]["type"] == "active":  # the message would join the running turn
             raise NoAnswer("Codex is still working in that chat")
         title = t.get("name") or ""
+        if title.startswith(MARK) and ours(t):  # work goes on
+            title = title[len(MARK):]
+            srv.call("thread/name/set", threadId=t["id"], name=title)
     else:
         title = f"{who} · {repo or 'question'} · {text.splitlines()[0].lstrip('# ').strip()[:70]}"
         t = srv.call("thread/start", cwd=where, permissions=perms, model=MODEL)["thread"]
@@ -184,6 +246,8 @@ def main(a):
         ok = len(a) == 1
     elif mode == "read":
         ok = len(a) == 2 and a[1].strip() and not a[1].startswith("-")
+    elif mode in ("close", "archive", "unarchive"):
+        ok = len(a) == 2 and ID.match(a[1])
     else:
         ok = re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]*", mode) and len(a) <= 2 and (len(a) == 1 or ID.match(a[1]))
     if not ok:
@@ -191,7 +255,7 @@ def main(a):
     if not TEST and pwd.getpwuid(os.getuid()).pw_name != "codex":
         os.execv("/usr/bin/sudo", ["sudo", "-n", "-u", "codex", "-H", "/usr/local/bin/codex-review", *a])
     where = f"{HOME}/github"
-    if mode not in ("chats", "read", "ask"):
+    if mode not in ("chats", "read", "ask", "close", "archive", "unarchive"):
         clones = glob.glob(f"{HOME}/github/*/{mode}/")
         if len(clones) != 1:
             print(f"codex-review: Codex has {len(clones) or 'no'} clone{'s' if clones else ''} of {mode} in ~/github/<org>/", file=sys.stderr)
@@ -208,11 +272,14 @@ def main(a):
             return 0
         if mode == "read":
             return read(Server(), a[1])
+        if mode in ("close", "archive", "unarchive"):
+            return archive(Server(), mode, a[1])
         text = sys.stdin.read().strip()
         if not text:
             raise NoAnswer("the message is empty")
         who = os.environ.get("SUDO_USER", "claude").capitalize()
-        print(talk(Server(), None if mode == "ask" else mode, where, a[1] if len(a) == 2 else None, text, who))
+        print(talk(Server(), None if mode == "ask" else mode, where, a[1] if len(a) == 2 else None, text, who), flush=True)
+        tidy()
         return 0
     except (NoAnswer, OSError, KeyboardInterrupt) as e:
         print(f"codex-review: NO ANSWER. {e or 'stopped'}", file=sys.stderr)

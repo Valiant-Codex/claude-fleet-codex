@@ -8,6 +8,11 @@ milestone.
 
 ## [Unreleased]
 
+### Added
+
+- `codex-review close`, `archive`, `unarchive`: a chat whose work is done gets a ✓ and is archived after 7 days with no message; writing to it brings it back. Only
+  chats an agent opened. The rule is in the `codex-review` skill; an agent named in `scripts/codex/sudoers` needs the new line there.
+
 ### Changed
 
 - `docs/second-model-review.md`, `codex-remote.service` (comment): a computer pairs with the Codex server like a phone; SSH is the fallback, with its trap described.
