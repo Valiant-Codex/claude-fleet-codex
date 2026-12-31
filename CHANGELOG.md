@@ -8,8 +8,16 @@ milestone.
 
 ## [Unreleased]
 
+## [0.18.1] — 2026-12-31 — Codex: root stays out of its home
+
+### Security
+
+- `install-host-services`: Codex's home is written as the user `codex`. Root could follow a symlink there and hand that user a system folder.
+
 ### Fixed
 
+- `codex-update`: if the server is on and does not answer on a new version, it goes back to the previous one and fails.
+- `install-host-services`: says when Codex was installed only in part.
 - `docs/second-model-review.md`: says that the public version of the Codex pieces was tested but never installed from zero.
 
 ## [0.18.0] — 2026-12-30 — A second reviewer from another model
@@ -2188,6 +2196,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.18.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.18.1
 [0.18.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.18.0
 [0.17.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.17.1
 [0.17.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.17.0

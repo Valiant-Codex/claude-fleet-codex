@@ -5,10 +5,10 @@
 # Canonical source: <ORG>/infra.
 #
 # Takes the newest stable release published at least 3 days ago, checks its SHA-256 against OpenAI's list and that it
-# starts. Only then /opt/codex/current points to it; the previous version stays for going back. A failure before
-# that leaves current as it was. After it, codex-remote is restarted if it is on, so that phone and computer get the new version too; if that
-# restart fails, the new version stays selected. Any failure exits non-zero, so agentic-monitor alerts. Writes only in /opt/codex.
-# Back to the previous version: timer off, then `sudo ln -sfn <version> /opt/codex/current` and restart codex-remote.
+# starts. Then /opt/codex/current points to it and codex-remote, if it is on, is restarted, so that phone and computer get it too. If it does
+# not answer on the new version, this goes back to the previous one, tries to restart it, and fails; the next day it tries again. Any failure
+# exits non-zero, so agentic-monitor alerts. Writes only in /opt/codex.
+# Back to the previous version by hand: timer off, then `sudo ln -sfn <version> /opt/codex/current` and restart codex-remote.
 set -uo pipefail
 ROOT="${CODEX_ROOT:-/opt/codex}"; MIN_DAYS=3
 GIT="${CODEX_GIT:-https://github.com/openai/codex}"
@@ -19,7 +19,15 @@ fail(){ echo "codex-update: FAILED — $1. Still on: $(readlink "$ROOT/current" 
 [ "$(id -u)" = 0 ] || [ -n "${CODEX_ROOT:-}" ] || fail "run as root"
 
 exec 9> "$ROOT/.lock" && flock -n 9 || fail "another update is running"
-tmp="$(mktemp -d "$ROOT/.new-XXXXXX")" || fail "cannot write in $ROOT"; trap 'rm -rf "$tmp"' EXIT; chmod 755 "$tmp"
+tmp="$(mktemp -d "$ROOT/.new-XXXXXX")" || fail "cannot write in $ROOT"; undo="" tried=""
+# Stopped before the server answered: back to the version that worked, the running server too if it was already restarted.
+trap 'rm -rf "$tmp"; [ -z "$undo" ] || { point "$undo"; [ -z "$tried" ] || systemctl restart --no-block codex-remote.service; }' EXIT
+chmod 755 "$tmp"
+point(){ ln -sfn "$1" "$ROOT/.current" && mv -T "$ROOT/.current" "$ROOT/current"; }
+# "active" is not enough: systemd says so of a server that crashes at once. codex-review chats asks it for the list of chats.
+on(){ systemctl show -p ActiveState --value codex-remote.service | grep -qE '^(active|activating)$'; }  # activating: it keeps crashing and starting again
+serves(){ systemctl restart codex-remote.service || return 1
+  for _ in $(seq "${CODEX_TRIES:-12}"); do sleep "${CODEX_WAIT:-5}"; timeout 20 codex-review chats >/dev/null 2>&1 && return 0; done; return 1; }
 get(){ curl -fsSL --retry 2 --max-time 240 -o "$2" "$1"; }
 now="$(readlink "$ROOT/current" 2>/dev/null)"; now="${now:-0.0.0}"; new=""
 
@@ -44,7 +52,13 @@ want="$(awk -v p="$PKG" '$2==p{print $1}' "$tmp/sums")"
 mkdir "$tmp/v" && tar -xzf "$tmp/$PKG" -C "$tmp/v" --no-same-owner --no-same-permissions && chmod -R go-w,a+rX "$tmp/v" || fail "cannot unpack $new"
 as=(); [ "$(id -u)" = 0 ] && as=(runuser -u codex -- env HOME=/home/codex)
 (cd / && "${as[@]}" "$tmp/v/bin/codex" --version 2>/dev/null) | grep -qF "$new" || fail "$new does not start"
-rm -rf "${ROOT:?}/$new" && mv "$tmp/v" "$ROOT/$new" && ln -sfn "$new" "$ROOT/.current" && mv -T "$ROOT/.current" "$ROOT/current" || fail "cannot switch to $new"
+rm -rf "${ROOT:?}/$new" && mv "$tmp/v" "$ROOT/$new" && { [ ! -d "$ROOT/$now" ] || undo="$now"; } && point "$new" || fail "cannot switch to $new"
 for d in "$ROOT"/[0-9]*.[0-9]*.[0-9]*; do case "$(basename "$d")" in "$new"|"$now") ;; *) rm -rf "$d" ;; esac; done
-echo "codex-update: now on $new"
-if systemctl is-active -q codex-remote.service; then systemctl restart codex-remote.service || fail "codex-remote did not restart"; fi
+if on; then
+  tried=1
+  if ! serves; then
+    [ -n "$undo" ] && point "$undo" || fail "codex-remote does not answer on $new, and there is no version to go back to"
+    undo=""; serves && fail "codex-remote does not answer on $new, back to $now" || fail "codex-remote answers neither on $new nor on $now"
+  fi
+fi
+undo=""; echo "codex-update: now on $new"

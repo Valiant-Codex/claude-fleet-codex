@@ -37,7 +37,7 @@ independent. Then they discuss, and the owner gets both.
 | Unix user `codex` | No `sudo`, no access to the other agents' homes, its own GitHub bot. It has no brain repo: one instructions file ([`AGENTS.md`](../templates/infra/scripts/codex/AGENTS.md)) and the reviews in git. |
 | `codex-remote.service` | The Codex server the owner's phone and computer connect to. |
 | `codex-review` | Sends a message on that server and prints the answer, so every exchange is a chat the owner sees and can join. |
-| `codex-update` (daily) | Installs the newest stable Codex release that is at least 3 days old, after its checksum and a test start. If either fails, the version in use stays. If the server does not restart on the new one, the new one stays selected and the previous is kept: the way back is in the script's header. Every failure is a failed unit. |
+| `codex-update` (daily) | Installs the newest stable Codex release that is at least 3 days old, after its checksum and a test start. If either fails, the version in use stays. If the server is on and does not answer on the new one, it goes back to the previous version, tries to restart it, and tries again the next day. Every failure is a failed unit. |
 
 It is built from Codex's own app server. The command speaks its protocol directly, and part of that protocol is marked experimental: an update can break it.
 Then the command answers `NO ANSWER`, not a false approval. The reference deployment uses it with Codex 0.180.0.
