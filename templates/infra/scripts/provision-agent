@@ -240,15 +240,18 @@ else
 fi
 
 # 5) systemd user unit — real copy from infra (not a symlink into shared).
-asU "mkdir -p '$H/.config/systemd/user'"
-install -m0644 -o "$U" -g "$U" "$INFRA/systemd/claude-topic@.service" "$H/.config/systemd/user/claude-topic@.service"
+#    Everything in the agent's home is written as the agent, never as root: root would follow a link planted there
+#    and hand the agent a file in a system folder. The source is piped in because the agent cannot read this clone.
+UNITS="$H/.config/systemd/user"; UNIT="$UNITS/claude-topic@.service"
+asU "mkdir -p '$UNITS' && rm -f '$UNIT.new' && cat > '$UNIT.new' && chmod 0644 '$UNIT.new' && mv -T '$UNIT.new' '$UNIT'" \
+  < "$INFRA/systemd/claude-topic@.service" || fail "could not write $UNIT as '$U'"
 echo "  [ok] ~/.config/systemd/user/claude-topic@.service"
 # claude-topic-rotate-on-boot.service is GONE (0.10.0): topics plain-resume at boot and reconnect
 # to their bridge with history. An agent provisioned before that still carries the unit and its
 # WantedBy link; remove both here, or the next reboot blanks every conversation again.
-if [ -f "$H/.config/systemd/user/claude-topic-rotate-on-boot.service" ]; then
-  rm -f "$H/.config/systemd/user/claude-topic-rotate-on-boot.service" \
-        "$H/.config/systemd/user/default.target.wants/claude-topic-rotate-on-boot.service"
+STALE="claude-topic-rotate-on-boot.service"
+if asU "[ -f '$UNITS/$STALE' ]"; then
+  asU "rm -f '$UNITS/$STALE' '$UNITS/default.target.wants/$STALE'"
   echo "  [ok] removed stale claude-topic-rotate-on-boot.service (retired in 0.10.0)"
 fi
 

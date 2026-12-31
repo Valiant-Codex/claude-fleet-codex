@@ -8,6 +8,13 @@ milestone.
 
 ## [Unreleased]
 
+## [0.18.2] — 2026-12-31 — provision-agent: root stays out of the agent's home
+
+### Security
+
+- `provision-agent`: the systemd unit is written, and the retired one removed, as the agent. Root could follow a symlink there and leave in a system
+  folder a file the agent owns. New test: `provision-agent.test.sh`.
+
 ## [0.18.1] — 2026-12-31 — Codex: root stays out of its home
 
 ### Security
@@ -2196,6 +2203,7 @@ actually does, and adds the one new thing that prevents the same rot returning: 
   infra (systemd-supervised Remote Control topics, `kb-sync`, `provision-agent`, monitoring with a
   dead-man's switch); and the docs write-up.
 
+[0.18.2]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.18.2
 [0.18.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.18.1
 [0.18.0]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.18.0
 [0.17.1]: https://github.com/Valiant-Codex/claude-fleet-codex/releases/tag/v0.17.1
