@@ -69,8 +69,8 @@ Start only after the owner has approved what the plan covers and said to send it
    decisions in their own words, apart from your reading of them; who uses the product and how, so that weight counts likelihood; and a real case to test
    claims on. Codex pushes `v01-review-codex.md` next to the plan. Pass the chat id as the second argument in the next round.
 3. Check every finding in the files. Accept it, or reject it with the reason and the evidence; before rejecting a serious one, try to reproduce it.
-   Write the answers in `v01-answers-<agent>.md`, one line per finding, and the next plan, `v02-plan-<agent>.md`. Push both and name them in the next
-   request. From the second round Codex looks only at what is open and at what your corrections touched. Codex may insist.
+   Write the answers in `v01-answers-<agent>.md`, one line per finding and, at the end, how many serious ones you accepted, accepted in part and rejected. Then the next
+   plan, `v02-plan-<agent>.md`. Push both and name them in the next request. From the second round Codex looks only at what is open and at what your corrections touched. Codex may insist.
 4. Stop when no verified blocker or major finding is open. Agreement alone is not the rule: two models can agree on a mistake. After three rounds with one
    still open, the owner decides.
 5. Give the owner the final plan, what changed because of Codex, what you rejected and why, and how many serious findings held and how many did not.
